@@ -40,11 +40,15 @@
     </select>
   </span>
 
+  <button class="ctl quiet" id="dashBtn" aria-pressed="false" title="Open the dashboard" aria-label="Open the dashboard"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="1.5" width="5.5" height="7" rx="1.2"/><rect x="9" y="1.5" width="5.5" height="4" rx="1.2"/><rect x="1.5" y="10.5" width="5.5" height="4" rx="1.2"/><rect x="9" y="7.5" width="5.5" height="7" rx="1.2"/></svg><span class="dash-btn-label">Dashboard</span></button>
   <button class="ctl quiet" id="settingsBtn" title="Settings">Settings</button>
   <button class="ctl" id="authBtn">Sign in</button>
 </header>
 
 <main class="shell">
+
+  <!-- on the narrowest phones the way into the dashboard sits here, not in the rail -->
+  <div class="dash-entry"><button class="ctl" id="dashOpen"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="1.5" width="5.5" height="7" rx="1.2"/><rect x="9" y="1.5" width="5.5" height="4" rx="1.2"/><rect x="1.5" y="10.5" width="5.5" height="4" rx="1.2"/><rect x="9" y="7.5" width="5.5" height="7" rx="1.2"/></svg>Open the dashboard</button></div>
 
   <!-- shown only when a currency conversion could not be made -->
   <div id="fxWarn" hidden style="margin-bottom:22px"></div>
@@ -200,6 +204,20 @@
   </section>
 
 </main>
+
+<!-- ---------------------------------------------------------------- dashboard -->
+<section class="shell" id="dashView" hidden aria-labelledby="dashTitle">
+  <div class="sec-head">
+    <h2 id="dashTitle">Dashboard</h2>
+    <button class="ctl quiet" id="dashBack">Back to the ledger</button>
+    <p>The same ledger, drawn as three cards: what you put in each month, how your net worth has
+       moved, and where the habit leads if it holds. Pick a period on any card; point at a line to read it.</p>
+  </div>
+  <div class="dash-stats" id="dashStats"></div>
+  <div class="dash-stage" id="dashStage"></div>
+  <p class="dash-note">Figures are in your display currency. Net worth is plotted only from the readings saved on
+     days you opened the ledger, and the projection is the assumption you set in Settings &mdash; not a forecast.</p>
+</section>
 
 <footer class="foot" id="foot"></footer>
 
