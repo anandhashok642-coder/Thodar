@@ -1,0 +1,54 @@
+# Deploys Thodar to Firebase Hosting on every push to main.
+#
+# One-time setup on your machine (installs the CLI, links the repo, and
+# writes the service-account secret into GitHub for you):
+#
+#     npm install -g firebase-tools
+#     firebase login
+#     firebase init hosting:github
+#
+# That command creates the GitHub secret referenced below. If you would
+# rather do it by hand: Firebase console -> Project settings -> Service
+# accounts -> Generate new private key, then paste the whole JSON into
+# GitHub -> Settings -> Secrets and variables -> Actions -> New secret,
+# named FIREBASE_SERVICE_ACCOUNT.
+
+name: Deploy to Firebase Hosting
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Build and deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Confirm the Firebase project id has been set
+        run: |
+          if grep -q "REPLACE-WITH-YOUR-FIREBASE-PROJECT-ID" .firebaserc; then
+            echo "::error::.firebaserc still holds the placeholder project id. Put your real Firebase project id there and push again."
+            exit 1
+          fi
+          echo "Project id is set."
+
+      - name: Warn if the Firebase web config is still a placeholder
+        run: |
+          if grep -q "REPLACE_ME" firebase-config.js; then
+            echo "::warning::firebase-config.js still has REPLACE_ME values, so the deployed app will store data in each visitor's browser instead of Firestore. Fill it in when you are ready for cloud sync."
+          fi
+
+      - name: Deploy to Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          channelId: live
+          projectId: ${{ vars.FIREBASE_PROJECT_ID }}
