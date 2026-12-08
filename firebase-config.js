@@ -19,10 +19,10 @@
 --------------------------------------------------------------------------- */
 
 window.THODAR_FIREBASE = {
-  apiKey:            "REPLACE_ME",
-  authDomain:        "REPLACE_ME.firebaseapp.com",
-  projectId:         "REPLACE_ME",
-  storageBucket:     "REPLACE_ME.appspot.com",
-  messagingSenderId: "REPLACE_ME",
-  appId:             "REPLACE_ME"
+  apiKey:            "AIzaSyBmqyLJMibNvwpgdYOB3eFl1HPgJiXtl54",
+  authDomain:        "thodar-cc1bb.firebaseapp.com",
+  projectId:         "thodar-cc1bb",
+  storageBucket:     "thodar-cc1bb.firebasestorage.app",
+  messagingSenderId: "867408036921",
+  appId:             "1:867408036921:web:1114909a8779552bebb9e8"
 };
