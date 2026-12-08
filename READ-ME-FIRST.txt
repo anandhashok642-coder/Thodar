@@ -1,0 +1,38 @@
+THODAR — UPDATE PACK, 8 December 2026
+=====================================
+
+These are ONLY the files that changed. Upload all 8 to your GitHub
+repository, exactly as they are. Everything else in your repository stays
+as it is.
+
+WHY THIS PACK EXISTS
+--------------------
+Your repository now holds YOUR Firebase details in two files:
+
+    .firebaserc           - your project id
+    firebase-config.js    - your API keys
+
+Those two files are NOT in this pack, on purpose. The copies on the machine
+that built this still carry placeholder text. If you uploaded the full
+project zip instead of this pack, you would overwrite your working settings
+with placeholders, the deployment would fail, and sign-in would stop.
+
+So: upload this pack, not the full zip.
+
+THE 8 FILES
+-----------
+app.js                         the app's logic  - Start fresh + reports added
+app.css                        styling for the new buttons and dialogs
+index.html                     the two new dialogs and the two new buttons
+thodar-standalone.html         rebuilt offline single-file version
+USING-THODAR.md                the cookbook, source
+Thodar-Cookbook.pdf            the cookbook, printable
+PUBLISH-TO-GITHUB.md           the publishing manual, source
+Thodar-Publishing-Manual.pdf   the publishing manual, printable
+
+WHAT CHANGED IN THE APP
+-----------------------
+1. "Start fresh" - clears the sample ledger in one click, keeps your settings.
+2. "Create a report" - any period, as PDF, Excel (.xlsx) or Markdown.
+
+Step-by-step instructions are in Part 4 of the cookbook.

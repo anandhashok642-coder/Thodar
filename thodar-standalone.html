@@ -150,6 +150,15 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 .ctl.primary:hover { background: #F3B457; border-color: #F3B457; }
 .ctl.quiet { background: transparent; border-color: transparent; color: var(--ink-dim); }
+.ctl.danger { color: var(--loss); border-color: rgba(255,107,122,.38); }
+.ctl.danger:hover { background: var(--loss-wash); border-color: var(--loss); }
+.fresh-list { margin: 2px 0 0; padding: 0; list-style: none;
+  font-variant-numeric: tabular-nums; }
+.fresh-list li { display: flex; justify-content: space-between; gap: 16px;
+  padding: 7px 0; border-bottom: 1px solid var(--rule); font-size: 14px; }
+.fresh-list li:last-child { border-bottom: 0; }
+.fresh-list b { font-weight: 600; }
+.fresh-none { color: var(--ink-dim); }
 .ctl.quiet:hover { color: var(--ink); background: var(--card); border-color: var(--rule); }
 .ctl:disabled { opacity: .45; cursor: not-allowed; }
 .ctl svg { width: 15px; height: 15px; flex: none; }
@@ -901,13 +910,17 @@ body.first-paint .reframe        { animation-delay: .56s; }
   <!-- ------------------------------------------------------------ your copy -->
   <section class="sec">
     <div class="sec-head"><h2>Your copy of the ledger</h2>
-      <p>Everything here is yours. Download it, move it between devices, or keep a backup in your own files.</p>
+      <p>Everything here is yours. Take a report for any period as PDF, Excel or Markdown, download
+         the raw file, move it between devices, or keep a backup in your own files.</p>
     </div>
     <div class="panel panel-pad" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
       <button class="ctl" id="exportBtn">Download as JSON</button>
       <label class="ctl" for="importInput" style="cursor:pointer">Load from a file
         <input type="file" id="importInput" accept="application/json,.json" style="display:none"></label>
       <span style="font-size:13px;color:var(--ink-dim)">Loading a file replaces what is on screen.</span>
+      <span class="spacer" style="flex:1"></span>
+      <button class="ctl primary" id="exportBtn2">Create a report</button>
+      <button class="ctl danger" id="freshBtn">Start fresh</button>
     </div>
   </section>
 
@@ -978,6 +991,48 @@ body.first-paint .reframe        { animation-delay: .56s; }
       <button class="ctl quiet spacer" id="mrClear" hidden>Use spot instead</button>
       <button class="ctl" data-close="#metalRateModal">Cancel</button>
       <button class="ctl primary" id="mrSave">Save rate</button>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="exportModal" role="dialog" aria-modal="true" aria-labelledby="exTitle">
+  <div class="modal">
+    <h2 id="exTitle">Create a report</h2>
+    <p>Choose the period, then the format. Contributions and net-worth history are
+       filtered to the period; what you hold is always as it stands today.</p>
+    <div class="field"><label>Period</label>
+      <div id="exPresets" style="display:flex;gap:7px;flex-wrap:wrap"></div></div>
+    <div class="field-row">
+      <div class="field"><label for="exFrom">From</label>
+        <input id="exFrom" type="date"></div>
+      <div class="field"><label for="exTo">To</label>
+        <input id="exTo" type="date"></div>
+    </div>
+    <div id="exCount"></div>
+    <p class="hint">PDF opens a print view &mdash; choose <b>Save as PDF</b> as the destination.
+       Excel downloads an <b>.xlsx</b> workbook with one sheet per table. Markdown downloads a
+       <b>.md</b> file you can paste anywhere.</p>
+    <div class="modal-foot">
+      <button class="ctl spacer" data-close="#exportModal">Cancel</button>
+      <button class="ctl" id="exMd">Markdown</button>
+      <button class="ctl" id="exXls">Excel</button>
+      <button class="ctl primary" id="exPdf">PDF</button>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="freshModal" role="dialog" aria-modal="true" aria-labelledby="freshTitle">
+  <div class="modal">
+    <h2 id="freshTitle">Start fresh</h2>
+    <p>This removes the sample ledger the app shipped with, so you can enter your
+       own. Your settings are kept &mdash; display currency, target, goal, relays and
+       any rate you set by hand.</p>
+    <div id="freshCount"></div>
+    <p class="hint" id="freshCloud"></p>
+    <div class="modal-foot">
+      <button class="ctl quiet spacer" id="freshBackup">Download a backup first</button>
+      <button class="ctl" data-close="#freshModal">Cancel</button>
+      <button class="ctl danger" id="freshGo">Remove everything</button>
     </div>
   </div>
 </div>
@@ -3374,6 +3429,568 @@ function importLedger(file) {
   r.readAsText(file);
 }
 
+/** Clear every record but keep the settings. The sample ledger exists to show
+    what the app does; once it has done that, it should go without a trace —
+    including the illustrative spot prices, which would otherwise linger on an
+    empty board. */
+function startFresh() {
+  const keep = state.settings;
+  state = mergeState({});
+  state.settings = keep;
+  state.sampleSpot = {};
+  sampleSpot = { gold: 0, silver: 0 };
+  save(true);
+  render(); renderOther(); refreshPrices();
+}
+
+/** Say exactly what is about to be destroyed, and where. A count the person
+    can check is worth more than a warning they cannot. */
+function openFresh() {
+  const rows = [
+    ['Holdings',            state.holdings.length],
+    ['Gold and silver',     state.metals.length],
+    ['Other assets',        state.manualAssets.length],
+    ['Debts',               state.liabilities.length],
+    ['Contributions',       state.contributions.length],
+    ['Months of history',   state.snapshots.length]
+  ].filter(r => r[1] > 0);
+
+  $('#freshCount').innerHTML = rows.length
+    ? '<ul class="fresh-list">' + rows.map(r =>
+        '<li><span>' + esc(r[0]) + '</span><b>' + groupNumber(r[1], 'western', 0) + '</b></li>'
+      ).join('') + '</ul>'
+    : '<p class="fresh-none">There is nothing recorded, so there is nothing to remove.</p>';
+
+  $('#freshCloud').textContent = (db && user)
+    ? 'You are signed in, so this also replaces the copy in your Firebase project, on every device. It cannot be undone from inside the app.'
+    : 'This clears the ledger on this device only. It cannot be undone from inside the app.';
+
+  $('#freshBackup').onclick = exportLedger;
+  $('#freshGo').disabled = !rows.length;
+  $('#freshGo').onclick = () => {
+    startFresh();
+    closeModal('#freshModal');
+    toast('Cleared. The ledger is yours to fill now.');
+  };
+  openModal('#freshModal');
+}
+
+/* ------------------------------------------------------- reports and export
+
+   Three ways out of the app, over any period you choose. The period only
+   bounds what is dated — contributions and history. Positions (holdings,
+   metal, assets, debts) have no date: they are what you hold now, and every
+   report says so rather than implying they were the holdings back then.
+---------------------------------------------------------------------------- */
+
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+function saveBlob(blob, filename) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+/* Indian financial year: 1 April to 31 March. */
+function fyBounds(d) {
+  const y = d.getFullYear(), start = d.getMonth() >= 3 ? y : y - 1;
+  return { from: start + '-04-01', to: (start + 1) + '-03-31', label: 'FY ' + start + '–' + String(start + 1).slice(2) };
+}
+
+function periodPresets() {
+  const now = new Date(), iso = todayISO(), ym = iso.slice(0, 7);
+  const fy = fyBounds(now);
+  const last12 = shiftMonth(ym, -11) + '-01';
+  return [
+    { k: 'month', label: 'This month',   from: ym + '-01', to: iso },
+    { k: 'fy',    label: fy.label,       from: fy.from,    to: fy.to },
+    { k: 'y12',   label: 'Last 12 months', from: last12,   to: iso },
+    { k: 'cy',    label: 'This year',    from: now.getFullYear() + '-01-01', to: iso },
+    { k: 'all',   label: 'Everything',   from: '1900-01-01', to: '2999-12-31' }
+  ];
+}
+
+/** Everything a report needs, gathered once. */
+function buildReport(from, to, label) {
+  const c  = compute();
+  const st = computeStreak();
+  const cy = state.settings.displayCurrency;
+
+  const contributions = (state.contributions || [])
+    .filter(x => x.date >= from && x.date <= to)
+    .slice().sort((a, b) => a.date < b.date ? -1 : 1);
+
+  const snaps = (state.snapshots || [])
+    .filter(s => s.date >= from && s.date <= to)
+    .slice().sort((a, b) => a.date < b.date ? -1 : 1);
+
+  const byMonth = {};
+  contributions.forEach(x => {
+    const k = x.date.slice(0, 7);
+    byMonth[k] = (byMonth[k] || 0) + toDisplay(x.amount, x.currency);
+  });
+  const monthKeys = Object.keys(byMonth).sort();
+  const totalIn = contributions.reduce((a, x) => a + toDisplay(x.amount, x.currency), 0);
+
+  /* Months the period actually spans, so "funded 9 of 12" means something. */
+  let spanMonths = 0;
+  if (from > '1900-01-01' && contributions.length + snaps.length >= 0) {
+    const a = from.slice(0, 7), b = (to > todayISO() ? todayISO() : to).slice(0, 7);
+    let k = a; spanMonths = 0;
+    while (k <= b && spanMonths < 1200) { spanMonths++; k = shiftMonth(k, 1); }
+  }
+  if (!spanMonths && monthKeys.length) spanMonths = monthKeys.length;
+
+  const opening = snaps.length ? snaps[0] : null;
+  const closing = snaps.length ? snaps[snaps.length - 1] : null;
+
+  return {
+    period: { from, to, label },
+    currency: cy,
+    generated: new Date(),
+    contributions, snaps, byMonth, monthKeys, totalIn, spanMonths,
+    monthsFunded: monthKeys.filter(k => byMonth[k] > 0).length,
+    opening, closing,
+    change: (opening && closing) ? closing.netWorth - opening.netWorth : null,
+    c, st,
+    caveats: [].concat(
+      c.fxMisses && c.fxMisses.length
+        ? ['No exchange rate for ' + c.fxMisses.join(', ') + ', so those holdings are not counted in the totals.'] : [],
+      c.metalUnpriced && c.metalUnpriced.length
+        ? ['No rate for ' + c.metalUnpriced.join(' and ').toLowerCase() + ' you hold, so the totals understate it.'] : [],
+      c.metalSampled
+        ? ['A sample bullion rate is in use, not a live quote.'] : []
+    )
+  };
+}
+
+function periodTitle(rep) {
+  if (rep.period.label) return rep.period.label;
+  return rep.period.from + ' to ' + rep.period.to;
+}
+/** "1900-01-01 to 2999-12-31" is a true but useless way to say "everything". */
+function isAllTime(rep) {
+  return rep.period.from <= '1900-01-01' && rep.period.to >= '2999-12-31';
+}
+function periodLine(rep) {
+  return isAllTime(rep)
+    ? 'Covering every record in the ledger'
+    : 'Period ' + rep.period.from + ' to ' + rep.period.to;
+}
+function fileStem(rep) {
+  return 'thodar-' + (rep.period.label || (isAllTime(rep) ? 'all' : rep.period.from + '_' + rep.period.to))
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + todayISO();
+}
+
+/* ------------------------------------------------------------ the tables
+   One definition of each table, rendered three ways. n = numeric. */
+function reportTables(rep) {
+  const cy = rep.currency, m = v => Math.round(v * 100) / 100;
+  const T = [];
+
+  T.push({
+    name: 'Summary',
+    cols: [{ t: 'Item' }, { t: 'Value', n: false }],
+    rows: [
+      ['Period', periodTitle(rep)],
+      ['From', isAllTime(rep) ? 'the first record' : rep.period.from],
+      ['To',   isAllTime(rep) ? 'the last record'  : rep.period.to],
+      ['Reported in', cy],
+      ['Prepared', rep.generated.toISOString().slice(0, 16).replace('T', ' ') + ' UTC'],
+      ['', ''],
+      ['Net worth now', money(rep.c.netWorth, cy, 0)],
+      ['Assets now', money(rep.c.assets, cy, 0)],
+      ['Debts now', money(rep.c.debts, cy, 0)],
+      ['', ''],
+      ['Invested in this period', money(rep.totalIn, cy, 0)],
+      ['Contributions logged', String(rep.contributions.length)],
+      ['Months funded', rep.monthsFunded + ' of ' + rep.spanMonths],
+      ['Opening net worth', rep.opening ? money(rep.opening.netWorth, rep.opening.currency, 0) : 'no reading'],
+      ['Closing net worth', rep.closing ? money(rep.closing.netWorth, rep.closing.currency, 0) : 'no reading'],
+      ['Change over the period', rep.change === null ? 'not available' : money(rep.change, cy, 0)],
+      ['', ''],
+      ['Current streak', rep.st.current + ' month' + (rep.st.current === 1 ? '' : 's')],
+      ['Longest streak', rep.st.longest + ' month' + (rep.st.longest === 1 ? '' : 's')],
+      ['Last 12 months funded', rep.st.last12 + ' of 12']
+    ]
+  });
+
+  T.push({
+    name: 'Contributions',
+    note: 'Every amount you logged inside the period.',
+    cols: [{ t: 'Date' }, { t: 'Amount (' + cy + ')', n: true }, { t: 'As entered', n: true },
+           { t: 'Currency' }, { t: 'Into' }, { t: 'Note' }],
+    rows: rep.contributions.map(x => [
+      x.date, m(toDisplay(x.amount, x.currency)), m(x.amount), x.currency,
+      x.destination || '', x.note || ''
+    ]),
+    total: rep.contributions.length
+      ? ['Total', m(rep.totalIn), '', '', '', ''] : null
+  });
+
+  T.push({
+    name: 'By month',
+    cols: [{ t: 'Month' }, { t: 'Invested (' + cy + ')', n: true }, { t: 'Target met' }],
+    rows: rep.monthKeys.map(k => [
+      monthLabel(k), m(rep.byMonth[k]),
+      rep.st.target ? (rep.byMonth[k] >= rep.st.target ? 'yes' : 'short') : '-'
+    ])
+  });
+
+  T.push({
+    name: 'History',
+    note: 'Net worth as recorded on each day the app took a reading.',
+    cols: [{ t: 'Date' }, { t: 'Net worth', n: true }, { t: 'Invested to date', n: true }, { t: 'Currency' }],
+    rows: rep.snaps.map(s => [s.date, m(s.netWorth), m(s.contributed), s.currency])
+  });
+
+  T.push({
+    name: 'Holdings',
+    note: 'Positions as they stand today, not as they stood during the period.',
+    cols: [{ t: 'Symbol' }, { t: 'Name' }, { t: 'Class' }, { t: 'Quantity', n: true },
+           { t: 'Avg cost', n: true }, { t: 'Price', n: true }, { t: 'Traded in' },
+           { t: 'Value (' + cy + ')', n: true }, { t: 'Cost (' + cy + ')', n: true },
+           { t: 'Gain (' + cy + ')', n: true }, { t: 'Gain %', n: true }],
+    rows: rep.c.rows.map(r => [
+      r.holding.symbol, r.holding.name, r.holding.assetClass,
+      m(r.holding.quantity), m(r.holding.avgCost),
+      r.price && r.price.price ? m(r.price.price) : '',
+      r.bookCcy, m(r.value), m(r.cost), m(r.gain), m(r.gainPct)
+    ])
+  });
+
+  T.push({
+    name: 'Gold and silver',
+    note: 'Valued on pure metal content, which is what a buy-back pays.',
+    cols: [{ t: 'What it is' }, { t: 'Metal' }, { t: 'Purity' }, { t: 'Grams', n: true },
+           { t: 'Pure grams', n: true }, { t: 'Rate per gram', n: true },
+           { t: 'Value (' + cy + ')', n: true }],
+    rows: rep.c.metalRows.map(r => [
+      r.item.name || METAL_LABEL[r.metal], METAL_LABEL[r.metal], r.purity.label,
+      m(r.grams), m(r.fineGrams),
+      r.known ? m(r.perGramAtPurity) : '', r.known ? m(r.value) : ''
+    ])
+  });
+
+  T.push({
+    name: 'Assets and debts',
+    note: 'Things entered by hand rather than priced from a market.',
+    cols: [{ t: 'Kind' }, { t: 'Name' }, { t: 'Class' }, { t: 'Amount', n: true },
+           { t: 'Currency' }, { t: 'In ' + cy, n: true }, { t: 'Note' }],
+    rows: (state.manualAssets || []).map(a => [
+      'Asset', a.name, a.assetClass, m(a.value), a.currency, m(toDisplay(a.value, a.currency)), a.note || ''
+    ]).concat((state.liabilities || []).map(l => [
+      'Debt', l.name, l.assetClass, m(l.value), l.currency, m(toDisplay(l.value, l.currency)), l.note || ''
+    ]))
+  });
+
+  return T;
+}
+
+/* ------------------------------------------------------------- markdown */
+function reportMarkdown(rep) {
+  const T = reportTables(rep), L = [];
+  L.push('# Thodar — ' + periodTitle(rep));
+  L.push('');
+  L.push(periodLine(rep) + '. All figures in **' + rep.currency +
+         '** unless a column says otherwise.');
+  L.push('Prepared ' + rep.generated.toISOString().slice(0, 16).replace('T', ' ') + ' UTC.');
+  L.push('');
+  if (rep.caveats.length) {
+    L.push('> **Read this first.**');
+    rep.caveats.forEach(c => L.push('> - ' + c));
+    L.push('');
+  }
+  T.forEach(t => {
+    L.push('## ' + t.name); L.push('');
+    if (t.note) { L.push('*' + t.note + '*'); L.push(''); }
+    if (!t.rows.length) { L.push('Nothing recorded.'); L.push(''); return; }
+    L.push('| ' + t.cols.map(c => c.t).join(' | ') + ' |');
+    L.push('|' + t.cols.map(c => c.n ? ' ---: |' : ' --- |').join(''));
+    t.rows.forEach(r => L.push('| ' + r.map(v =>
+      String(v === null || v === undefined ? '' : v).replace(/\|/g, '\\|')).join(' | ') + ' |'));
+    if (t.total) L.push('| ' + t.total.map(v => v === '' ? '' : '**' + v + '**').join(' | ') + ' |');
+    L.push('');
+  });
+  L.push('---');
+  L.push('');
+  L.push('Positions are as at the date this was prepared. Prices come from a public ' +
+         'feed and may be delayed. This is a personal record, not a broker statement.');
+  return L.join('\n');
+}
+
+/* ----------------------------------------------------------------- xlsx
+   A real .xlsx, built here: it is a zip of XML. Stored, not deflated, so no
+   compression library is needed and every spreadsheet app still opens it. */
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(buf) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function zipStore(files) {
+  const enc = new TextEncoder();
+  const parts = [], central = [];
+  let offset = 0;
+  const u16 = n => [n & 255, (n >> 8) & 255];
+  const u32 = n => [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255];
+
+  files.forEach(f => {
+    const name = enc.encode(f.name);
+    const data = enc.encode(f.data);
+    const crc = crc32(data);
+    const local = new Uint8Array([].concat(
+      [0x50, 0x4B, 0x03, 0x04], u16(20), u16(0), u16(0), u16(0), u16(0),
+      u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0)));
+    parts.push(local, name, data);
+    central.push(new Uint8Array([].concat(
+      [0x50, 0x4B, 0x01, 0x02], u16(20), u16(20), u16(0), u16(0), u16(0), u16(0),
+      u32(crc), u32(data.length), u32(data.length), u16(name.length),
+      u16(0), u16(0), u16(0), u16(0), u32(0), u32(offset))), name);
+    offset += local.length + name.length + data.length;
+  });
+  let cdSize = 0;
+  central.forEach(p => cdSize += p.length);
+  const eocd = new Uint8Array([].concat(
+    [0x50, 0x4B, 0x05, 0x06], u16(0), u16(0), u16(files.length), u16(files.length),
+    u32(cdSize), u32(offset), u16(0)));
+  return new Blob(parts.concat(central, [eocd]), { type: XLSX_MIME });
+}
+function colLetter(i) {
+  let s = '';
+  for (i += 1; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s;
+  return s;
+}
+function xmlEsc(s) {
+  return String(s).replace(/[<>&"']/g, ch =>
+    ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[ch]))
+    /* control characters are not legal in XML at all */
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+}
+function sheetXml(table) {
+  const rows = [];
+  let n = 0;
+  const cell = (ri, ci, v, bold) => {
+    const ref = colLetter(ci) + ri;
+    const num = typeof v === 'number' && isFinite(v);
+    const st = bold ? ' s="1"' : '';
+    if (v === '' || v === null || v === undefined) return '<c r="' + ref + '"' + st + '/>';
+    return num
+      ? '<c r="' + ref + '"' + st + '><v>' + v + '</v></c>'
+      : '<c r="' + ref + '"' + st + ' t="inlineStr"><is><t xml:space="preserve">' + xmlEsc(v) + '</t></is></c>';
+  };
+  const push = (vals, bold) => {
+    n++;
+    rows.push('<row r="' + n + '">' + vals.map((v, i) => cell(n, i, v, bold)).join('') + '</row>');
+  };
+  if (table.note) { push([table.note], false); push([]); }
+  push(table.cols.map(c => c.t), true);
+  table.rows.forEach(r => push(r, false));
+  if (table.total) push(table.total, true);
+  const widths = table.cols.map((c, i) =>
+    '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' +
+    Math.min(42, Math.max(10, c.t.length + 4)) + '" customWidth="1"/>').join('');
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<cols>' + widths + '</cols><sheetData>' + rows.join('') + '</sheetData></worksheet>';
+}
+function reportXlsx(rep) {
+  const T = reportTables(rep);
+  const files = [];
+  files.push({ name: '[Content_Types].xml', data:
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+    '<Default Extension="xml" ContentType="application/xml"/>' +
+    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+    '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+    T.map((t, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) +
+      '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') +
+    '</Types>' });
+  files.push({ name: '_rels/.rels', data:
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+    '</Relationships>' });
+  files.push({ name: 'xl/workbook.xml', data:
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+    T.map((t, i) => '<sheet name="' + xmlEsc(t.name.slice(0, 31)) + '" sheetId="' + (i + 1) +
+      '" r:id="rId' + (i + 1) + '"/>').join('') + '</sheets></workbook>' });
+  files.push({ name: 'xl/_rels/workbook.xml.rels', data:
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    T.map((t, i) => '<Relationship Id="rId' + (i + 1) +
+      '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' +
+      (i + 1) + '.xml"/>').join('') +
+    '<Relationship Id="rId' + (T.length + 1) +
+    '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+    '</Relationships>' });
+  files.push({ name: 'xl/styles.xml', data:
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>' +
+    '<font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
+    '<fills count="2"><fill><patternFill patternType="none"/></fill>' +
+    '<fill><patternFill patternType="gray125"/></fill></fills>' +
+    '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+    '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>' +
+    '</styleSheet>' });
+  T.forEach((t, i) => files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: sheetXml(t) }));
+  return zipStore(files);
+}
+
+/* -------------------------------------------------------------------- pdf
+   Through the browser's own print dialog, where "Save as PDF" is a
+   destination. That is deliberate: it is the only route that renders the
+   rupee sign and Indian digit grouping correctly without shipping a font. */
+function reportPrintHtml(rep) {
+  const T = reportTables(rep);
+  const head = '<meta charset="utf-8"><title>' + xmlEsc('Thodar - ' + periodTitle(rep)) + '</title>';
+  const css = `
+    @page { size: A4; margin: 16mm 14mm; }
+    * { box-sizing: border-box; }
+    body { font: 11px/1.5 -apple-system,"Segoe UI",Roboto,Arial,sans-serif; color:#14181f; margin:0; }
+    h1 { font-size:20px; margin:0 0 4px; }
+    h2 { font-size:13px; margin:20px 0 6px; padding-top:7px; border-top:1px solid #d8dde5;
+         break-after:avoid; page-break-after:avoid; }
+    .lede { color:#5a6475; margin:0 0 3px; }
+    .note { color:#6b7585; font-style:italic; margin:0 0 5px; }
+    .warn { border:1px solid #e4c58a; background:#fdf8ef; border-left:3px solid #8a5a0b;
+            padding:8px 10px; margin:10px 0; border-radius:3px; }
+    .warn b { color:#8a5a0b; }
+    .warn ul { margin:4px 0 0; padding-left:16px; }
+    table { width:100%; border-collapse:collapse; margin:0 0 6px; }
+    th { text-align:left; font-size:9px; text-transform:uppercase; letter-spacing:.06em;
+         color:#6b7585; border-bottom:1px solid #14181f; padding:0 6px 3px 0; }
+    td { padding:3px 6px 3px 0; border-bottom:1px solid #e7eaf0; vertical-align:top; }
+    tr { break-inside:avoid; page-break-inside:avoid; }
+    .n { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    tfoot td { font-weight:700; border-top:1px solid #14181f; border-bottom:0; }
+    .empty { color:#6b7585; font-style:italic; margin:0 0 8px; }
+    .foot { margin-top:22px; padding-top:8px; border-top:1px solid #d8dde5;
+            color:#6b7585; font-size:9.5px; }
+    @media print { .noprint { display:none !important; } }
+    .noprint { position:sticky; top:0; background:#14181f; color:#fff; padding:10px 14px;
+               margin:-16px -14px 16px; font-size:12px; }
+    .noprint button { font:inherit; padding:5px 12px; border-radius:99px; border:0;
+               background:#E8A33D; color:#1a1205; font-weight:600; cursor:pointer; margin-left:8px; }
+  `;
+  const body = [];
+  body.push('<div class="noprint">Choose <b>Save as PDF</b> as the destination.' +
+            '<button onclick="window.print()">Print / Save as PDF</button></div>');
+  body.push('<h1>Thodar — ' + xmlEsc(periodTitle(rep)) + '</h1>');
+  body.push('<p class="lede">' + xmlEsc(periodLine(rep)) +
+            '. Figures in ' + xmlEsc(rep.currency) + ' unless a column says otherwise.</p>');
+  body.push('<p class="lede">Prepared ' +
+            rep.generated.toISOString().slice(0, 16).replace('T', ' ') + ' UTC.</p>');
+  if (rep.caveats.length) {
+    body.push('<div class="warn"><b>Read this first.</b><ul>' +
+      rep.caveats.map(c => '<li>' + xmlEsc(c) + '</li>').join('') + '</ul></div>');
+  }
+  T.forEach(t => {
+    body.push('<h2>' + xmlEsc(t.name) + '</h2>');
+    if (t.note) body.push('<p class="note">' + xmlEsc(t.note) + '</p>');
+    if (!t.rows.length) { body.push('<p class="empty">Nothing recorded.</p>'); return; }
+    const num = i => t.cols[i] && t.cols[i].n;
+    body.push('<table><thead><tr>' +
+      t.cols.map(c => '<th class="' + (c.n ? 'n' : '') + '">' + xmlEsc(c.t) + '</th>').join('') +
+      '</tr></thead><tbody>' +
+      t.rows.map(r => '<tr>' + r.map((v, i) =>
+        '<td class="' + (num(i) ? 'n' : '') + '">' +
+        xmlEsc(typeof v === 'number' ? groupNumber(v, state.settings.numberFormat, 2) : (v === null || v === undefined ? '' : v)) +
+        '</td>').join('') + '</tr>').join('') +
+      '</tbody>' + (t.total ? '<tfoot><tr>' + t.total.map((v, i) =>
+        '<td class="' + (num(i) ? 'n' : '') + '">' +
+        xmlEsc(typeof v === 'number' ? groupNumber(v, state.settings.numberFormat, 2) : v) + '</td>').join('') +
+        '</tr></tfoot>' : '') + '</table>');
+  });
+  body.push('<p class="foot">Positions are as at the date this was prepared, not as at the end ' +
+            'of the period. Prices come from a public feed and may be delayed. A personal ' +
+            'record, not a broker statement.</p>');
+  return '<!DOCTYPE html><html><head>' + head + '<style>' + css + '</style></head><body>' +
+         body.join('\n') + '</body></html>';
+}
+function reportPdf(rep) {
+  const w = window.open('', '_blank');
+  if (!w) { toast('Your browser blocked the report window. Allow pop-ups for this site and try again.'); return false; }
+  w.document.open(); w.document.write(reportPrintHtml(rep)); w.document.close();
+  setTimeout(() => { try { w.focus(); w.print(); } catch (e) {} }, 600);
+  return true;
+}
+
+/* ------------------------------------------------------------- the dialog */
+function openExport() {
+  const pres = periodPresets();
+  let from = pres[2].from, to = pres[2].to, label = pres[2].label, active = 'y12';
+
+  const paint = () => {
+    $('#exFrom').value = from;
+    $('#exTo').value = to;
+    $$('#exPresets .ctl').forEach(b =>
+      b.classList.toggle('on', b.getAttribute('data-p') === active));
+    const rep = buildReport(from, to, label);
+    $('#exCount').innerHTML =
+      '<ul class="fresh-list">' +
+      '<li><span>Contributions in this period</span><b>' + rep.contributions.length + '</b></li>' +
+      '<li><span>Invested in this period</span><b>' + esc(money(rep.totalIn, rep.currency, 0)) + '</b></li>' +
+      '<li><span>Net worth readings</span><b>' + rep.snaps.length + '</b></li>' +
+      '<li><span>Positions held today</span><b>' +
+        (rep.c.rows.length + rep.c.metalRows.length +
+         state.manualAssets.length + state.liabilities.length) + '</b></li>' +
+      '</ul>';
+    return rep;
+  };
+
+  $('#exPresets').innerHTML = pres.map(p =>
+    '<button class="ctl" data-p="' + p.k + '">' + esc(p.label) + '</button>').join('');
+  $$('#exPresets .ctl').forEach(b => b.onclick = () => {
+    const p = pres.find(x => x.k === b.getAttribute('data-p'));
+    from = p.from; to = p.to; label = p.label; active = p.k; paint();
+  });
+  ['#exFrom', '#exTo'].forEach(sel => $(sel).onchange = () => {
+    from = $('#exFrom').value || from;
+    to   = $('#exTo').value   || to;
+    if (from > to) { const t = from; from = to; to = t; }
+    label = ''; active = ''; paint();
+  });
+
+  const go = fmt => () => {
+    const rep = buildReport(from, to, label);
+    const stem = fileStem(rep);
+    if (fmt === 'md') {
+      saveBlob(new Blob([reportMarkdown(rep)], { type: 'text/markdown;charset=utf-8' }), stem + '.md');
+      toast('Markdown report downloaded.');
+    } else if (fmt === 'xlsx') {
+      saveBlob(reportXlsx(rep), stem + '.xlsx');
+      toast('Excel workbook downloaded.');
+    } else {
+      if (reportPdf(rep)) toast('Choose "Save as PDF" in the print dialog.');
+      return;
+    }
+    closeModal('#exportModal');
+  };
+  $('#exPdf').onclick  = go('pdf');
+  $('#exXls').onclick  = go('xlsx');
+  $('#exMd').onclick   = go('md');
+
+  paint();
+  openModal('#exportModal');
+}
+
 /* ---------------------------------------------------------------- firebase */
 
 async function initFirebase() {
@@ -3494,6 +4111,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#addDebtBtn').addEventListener('click', () => openAsset(null, 'debt'));
   $('#logBtn').addEventListener('click', () => openContribution());
   $('#exportBtn').addEventListener('click', exportLedger);
+  $('#freshBtn').addEventListener('click', openFresh);
+  $('#exportBtn2').addEventListener('click', openExport);
   $('#importInput').addEventListener('change', e => { if (e.target.files[0]) importLedger(e.target.files[0]); });
 
   $$('[data-close]').forEach(b => b.addEventListener('click', () => closeModal(b.dataset.close)));
@@ -3506,7 +4125,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 /* a tiny surface for the empty-state buttons */
-window.__thodar = { openHolding, openContribution, openAsset, openMetal, openMetalRate, openSettings, compute };
+window.__thodar = { openHolding, openContribution, openAsset, openMetal, openMetalRate, openSettings, openFresh, startFresh, openExport, buildReport, reportMarkdown, reportXlsx, reportPrintHtml, compute };
 
 
 /* ===========================================================================

@@ -137,6 +137,15 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 .ctl.primary:hover { background: #F3B457; border-color: #F3B457; }
 .ctl.quiet { background: transparent; border-color: transparent; color: var(--ink-dim); }
+.ctl.danger { color: var(--loss); border-color: rgba(255,107,122,.38); }
+.ctl.danger:hover { background: var(--loss-wash); border-color: var(--loss); }
+.fresh-list { margin: 2px 0 0; padding: 0; list-style: none;
+  font-variant-numeric: tabular-nums; }
+.fresh-list li { display: flex; justify-content: space-between; gap: 16px;
+  padding: 7px 0; border-bottom: 1px solid var(--rule); font-size: 14px; }
+.fresh-list li:last-child { border-bottom: 0; }
+.fresh-list b { font-weight: 600; }
+.fresh-none { color: var(--ink-dim); }
 .ctl.quiet:hover { color: var(--ink); background: var(--card); border-color: var(--rule); }
 .ctl:disabled { opacity: .45; cursor: not-allowed; }
 .ctl svg { width: 15px; height: 15px; flex: none; }

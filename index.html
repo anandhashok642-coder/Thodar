@@ -185,13 +185,17 @@
   <!-- ------------------------------------------------------------ your copy -->
   <section class="sec">
     <div class="sec-head"><h2>Your copy of the ledger</h2>
-      <p>Everything here is yours. Download it, move it between devices, or keep a backup in your own files.</p>
+      <p>Everything here is yours. Take a report for any period as PDF, Excel or Markdown, download
+         the raw file, move it between devices, or keep a backup in your own files.</p>
     </div>
     <div class="panel panel-pad" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
       <button class="ctl" id="exportBtn">Download as JSON</button>
       <label class="ctl" for="importInput" style="cursor:pointer">Load from a file
         <input type="file" id="importInput" accept="application/json,.json" style="display:none"></label>
       <span style="font-size:13px;color:var(--ink-dim)">Loading a file replaces what is on screen.</span>
+      <span class="spacer" style="flex:1"></span>
+      <button class="ctl primary" id="exportBtn2">Create a report</button>
+      <button class="ctl danger" id="freshBtn">Start fresh</button>
     </div>
   </section>
 
@@ -262,6 +266,48 @@
       <button class="ctl quiet spacer" id="mrClear" hidden>Use spot instead</button>
       <button class="ctl" data-close="#metalRateModal">Cancel</button>
       <button class="ctl primary" id="mrSave">Save rate</button>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="exportModal" role="dialog" aria-modal="true" aria-labelledby="exTitle">
+  <div class="modal">
+    <h2 id="exTitle">Create a report</h2>
+    <p>Choose the period, then the format. Contributions and net-worth history are
+       filtered to the period; what you hold is always as it stands today.</p>
+    <div class="field"><label>Period</label>
+      <div id="exPresets" style="display:flex;gap:7px;flex-wrap:wrap"></div></div>
+    <div class="field-row">
+      <div class="field"><label for="exFrom">From</label>
+        <input id="exFrom" type="date"></div>
+      <div class="field"><label for="exTo">To</label>
+        <input id="exTo" type="date"></div>
+    </div>
+    <div id="exCount"></div>
+    <p class="hint">PDF opens a print view &mdash; choose <b>Save as PDF</b> as the destination.
+       Excel downloads an <b>.xlsx</b> workbook with one sheet per table. Markdown downloads a
+       <b>.md</b> file you can paste anywhere.</p>
+    <div class="modal-foot">
+      <button class="ctl spacer" data-close="#exportModal">Cancel</button>
+      <button class="ctl" id="exMd">Markdown</button>
+      <button class="ctl" id="exXls">Excel</button>
+      <button class="ctl primary" id="exPdf">PDF</button>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="freshModal" role="dialog" aria-modal="true" aria-labelledby="freshTitle">
+  <div class="modal">
+    <h2 id="freshTitle">Start fresh</h2>
+    <p>This removes the sample ledger the app shipped with, so you can enter your
+       own. Your settings are kept &mdash; display currency, target, goal, relays and
+       any rate you set by hand.</p>
+    <div id="freshCount"></div>
+    <p class="hint" id="freshCloud"></p>
+    <div class="modal-foot">
+      <button class="ctl quiet spacer" id="freshBackup">Download a backup first</button>
+      <button class="ctl" data-close="#freshModal">Cancel</button>
+      <button class="ctl danger" id="freshGo">Remove everything</button>
     </div>
   </div>
 </div>
