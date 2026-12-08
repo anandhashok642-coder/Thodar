@@ -1,0 +1,715 @@
+/* ===========================================================================
+   Thodar — net worth and investing-streak ledger
+   Ground: iron-gall navy. One accent: brass. Structure: ruled ledger rows.
+   =========================================================================== */
+
+:root {
+  /* Surfaces */
+  --plane:      #0A0F1F;
+  --card:       #111831;
+  --raised:     #18213F;
+  --rule:       #2A3761;
+  --rule-soft:  #1E2847;
+
+  /* Ink */
+  --ink:        #E9EDF9;
+  --ink-dim:    #8C98BE;
+  --ink-faint:  #5D6A96;
+
+  /* The single accent */
+  --brass:      #E8A33D;
+  --brass-deep: #B87A1F;
+  --brass-wash: rgba(232, 163, 61, 0.10);
+
+  /* Semantics — always paired with a sign or glyph, never colour alone */
+  --gain:       #53C556;
+  --loss:       #FF6B7A;
+  --gain-wash:  rgba(83, 197, 86, 0.12);
+  --loss-wash:  rgba(255, 107, 122, 0.12);
+
+  /* Validated categorical series (reference dark order, gates pass on --card) */
+  --s1: #338ced;  --s2: #e76624;  --s3: #00a888;  --s4: #d28e05;
+  --s5: #e24d8b;  --s6: #0aac23;  --s7: #9887ef;  --s8: #eb6263;
+
+  /* Type */
+  --display: Fraunces, "Iowan Old Style", Georgia, "Times New Roman", serif;
+  --ui: Archivo, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+  --maxw: 1140px;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+
+body {
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse 120% 70% at 50% -10%, #16204A 0%, transparent 62%),
+    var(--plane);
+  color: var(--ink);
+  font-family: var(--ui);
+  font-size: 15px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* All figures align in columns, accounting-style. */
+.num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+
+a { color: var(--brass); text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------------------------------------------------------------- top rail */
+
+.rail {
+  position: sticky; top: 0; z-index: 40;
+  display: flex; align-items: center; gap: 14px;
+  padding: 11px clamp(14px, 3vw, 28px);
+  background: rgba(10, 15, 31, 0.82);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--rule-soft);
+}
+
+.mark { display: flex; align-items: baseline; gap: 9px; margin-right: auto; min-width: 0; flex-shrink: 1; }
+.mark b {
+  font-family: var(--display);
+  font-size: 21px; font-weight: 600; letter-spacing: -0.015em;
+  font-variation-settings: "SOFT" 40, "WONK" 1;
+}
+.mark span {
+  font-size: 12.5px; color: var(--ink-dim); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.rail > .ctl, .rail > .ctl-wrap { flex: none; }
+
+@media (max-width: 760px) { .mark span { display: none; } }
+
+/* At phone widths the rail has to give. The live dot keeps its meaning
+   without its label, so the label is what goes. */
+@media (max-width: 620px) {
+  .rail { gap: 9px; padding-left: 12px; padding-right: 12px; }
+  .mark b { font-size: 18px; }
+  #feedText { display: none; }
+  #refreshBtn { padding: 0 10px; }
+  .ctl { padding: 0 10px; font-size: 13px; }
+}
+@media (max-width: 420px) {
+  .rail { gap: 7px; }
+  .mark b { font-size: 17px; }
+}
+
+/* ------------------------------------------------------------------ controls */
+
+.ctl {
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 34px; padding: 0 12px;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  color: var(--ink);
+  font-family: var(--ui); font-size: 13.5px; font-weight: 500;
+  cursor: pointer;
+  transition: border-color .16s, background .16s, color .16s;
+  white-space: nowrap;
+}
+.ctl:hover { border-color: var(--brass-deep); background: var(--raised); }
+.ctl.on { border-color: var(--brass); color: var(--brass); background: var(--brass-wash); }
+.ctl.primary {
+  background: var(--brass); border-color: var(--brass); color: #140D02; font-weight: 600;
+}
+.ctl.primary:hover { background: #F3B457; border-color: #F3B457; }
+.ctl.quiet { background: transparent; border-color: transparent; color: var(--ink-dim); }
+.ctl.quiet:hover { color: var(--ink); background: var(--card); border-color: var(--rule); }
+.ctl:disabled { opacity: .45; cursor: not-allowed; }
+.ctl svg { width: 15px; height: 15px; flex: none; }
+
+select.ctl, input.ctl { appearance: none; }
+select.ctl { padding-right: 28px; background-image: none; }
+
+.ctl-wrap { position: relative; display: inline-flex; }
+.ctl-wrap::after {
+  content: ""; position: absolute; right: 12px; top: 50%; pointer-events: none;
+  width: 6px; height: 6px; margin-top: -4px;
+  border-right: 1.5px solid var(--ink-dim); border-bottom: 1.5px solid var(--ink-dim);
+  transform: rotate(45deg);
+}
+
+/* --------------------------------------------------------------------- shell */
+
+.shell { max-width: var(--maxw); margin: 0 auto; padding: clamp(18px, 3vw, 34px) clamp(14px, 3vw, 28px) 80px; }
+
+/* ------------------------------------------------------- hero: the streak */
+
+.hero {
+  position: relative; overflow: hidden;
+  padding: clamp(24px, 4vw, 40px);
+  background:
+    radial-gradient(ellipse 90% 120% at 100% 0%, rgba(232,163,61,.10), transparent 58%),
+    linear-gradient(160deg, var(--card), #0E1428);
+  border: 1px solid var(--rule);
+  border-radius: 20px;
+}
+
+.hero-eyebrow { font-size: 13px; color: var(--ink-dim); margin-bottom: 14px; }
+
+.hero h1 {
+  font-family: var(--display);
+  font-size: clamp(34px, 7vw, 62px);
+  line-height: 1.02;
+  font-weight: 600;
+  letter-spacing: -0.028em;
+  font-variation-settings: "SOFT" 48, "WONK" 1;
+  max-width: 19ch;
+  text-wrap: balance;
+}
+.hero h1 em { font-style: normal; color: var(--brass); }
+
+.hero-sub { margin-top: 14px; font-size: 15px; color: var(--ink-dim); max-width: 54ch; }
+
+/* ---------------------------------------------------- the chain of months */
+
+.chain { display: flex; gap: 5px; margin: 26px 0 0; flex-wrap: nowrap; }
+
+.lnk {
+  flex: 1 1 0; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 7px;
+  background: none; border: 0; padding: 0; cursor: pointer;
+  font-family: var(--ui); color: inherit;
+}
+.lnk i {
+  display: block; width: 100%; height: 42px; border-radius: 5px;
+  background: var(--raised);
+  border: 1px solid var(--rule);
+  position: relative;
+  transition: transform .14s ease;
+}
+.lnk.hit i {
+  background: linear-gradient(180deg, var(--brass), var(--brass-deep));
+  border-color: var(--brass);
+}
+.lnk.hit i::after {
+  content: ""; position: absolute; left: 50%; top: 50%;
+  width: 9px; height: 5px; margin: -4px 0 0 -5px;
+  border-left: 2px solid #140D02; border-bottom: 2px solid #140D02;
+  transform: rotate(-45deg);
+}
+.lnk.part i {
+  background: linear-gradient(180deg, var(--brass-wash), transparent);
+  border-color: var(--brass-deep);
+}
+.lnk.part i::after {
+  content: ""; position: absolute; left: 50%; top: 50%;
+  width: 10px; height: 2px; margin: -1px 0 0 -5px; background: var(--brass);
+}
+.lnk.now i { box-shadow: 0 0 0 2px rgba(232,163,61,.28); }
+.lnk:hover i { transform: translateY(-2px); }
+.lnk b { font-size: 11.5px; font-weight: 500; color: var(--ink-dim); }
+.lnk.hit b, .lnk.now b { color: var(--ink); }
+
+/* -------------------------------------------------------- the three figures */
+
+.figures {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  gap: clamp(14px, 3vw, 32px);
+  margin: 30px 0 0;
+  padding-top: 26px;
+  border-top: 1px solid var(--rule);
+}
+@media (max-width: 680px) { .figures { grid-template-columns: 1fr; gap: 18px; } }
+
+.fig dt { font-size: 13px; color: var(--ink-dim); margin-bottom: 6px; }
+.fig dd {
+  font-family: var(--display);
+  font-size: clamp(25px, 4.2vw, 36px);
+  font-weight: 600; letter-spacing: -0.022em; line-height: 1.1;
+  font-variation-settings: "SOFT" 40, "WONK" 0;
+}
+.fig dd small { font-size: 0.56em; font-weight: 500; color: var(--ink-dim); letter-spacing: 0; }
+.fig .delta { font-size: 13px; margin-top: 5px; font-family: var(--ui); font-weight: 500; }
+.up { color: var(--gain); }
+.down { color: var(--loss); }
+
+/* the reframe line */
+.reframe {
+  margin-top: 26px; padding: 15px 18px;
+  background: var(--brass-wash);
+  border-left: 3px solid var(--brass);
+  border-radius: 0 10px 10px 0;
+  font-size: 14.5px;
+}
+.reframe b { color: var(--brass); font-weight: 600; }
+
+/* ------------------------------------------------------------------ sections */
+
+.sec { margin-top: 46px; }
+
+.sec-head {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.sec-head h2 {
+  font-family: var(--display);
+  font-size: 23px; font-weight: 600; letter-spacing: -0.015em;
+  font-variation-settings: "SOFT" 40, "WONK" 1;
+  margin-right: auto;
+}
+.sec-head p { font-size: 13.5px; color: var(--ink-dim); width: 100%; margin-top: -8px; }
+
+.panel {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.panel-pad { padding: clamp(16px, 2.6vw, 24px); }
+
+.two-up { display: grid; grid-template-columns: 1.15fr 1fr; gap: 20px; }
+@media (max-width: 900px) { .two-up { grid-template-columns: 1fr; } }
+
+/* ----------------------------------------------------------- ledger rows */
+
+.scroll-x { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
+
+.ledger { width: 100%; min-width: 580px; border-collapse: collapse; font-size: 14.5px; }
+
+.ledger thead th {
+  text-align: right; font-size: 12.5px; font-weight: 500; color: var(--ink-dim);
+  padding: 12px 14px; border-bottom: 1px solid var(--rule);
+  white-space: nowrap; background: var(--plane);
+}
+.ledger thead th:first-child { text-align: left; }
+
+.ledger tbody td {
+  padding: 13px 14px; text-align: right;
+  border-bottom: 1px solid var(--rule-soft);
+  white-space: nowrap;
+}
+.ledger tbody td:first-child { text-align: left; white-space: normal; }
+.ledger tbody tr:last-child td { border-bottom: 0; }
+.ledger tbody tr:hover td { background: var(--raised); }
+
+.sym { font-weight: 600; letter-spacing: -0.005em; }
+.sym-name { font-size: 12.5px; color: var(--ink-dim); margin-top: 1px; }
+
+.chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 8px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 500;
+  border: 1px solid var(--rule); color: var(--ink-dim);
+}
+.chip i { width: 7px; height: 7px; border-radius: 2px; flex: none; }
+.chip.stale { border-color: var(--brass-deep); color: var(--brass); }
+
+/* inline diverging P/L bar — sign glyph carries the meaning, colour supports */
+.pl { display: flex; align-items: center; justify-content: flex-end; gap: 9px; }
+.pl-bar { width: 52px; height: 6px; border-radius: 3px; background: var(--rule-soft); position: relative; flex: none; }
+.pl-bar span { position: absolute; top: 0; height: 100%; border-radius: 3px; }
+.pl-bar span.up { left: 50%; background: var(--gain); }
+.pl-bar span.down { right: 50%; background: var(--loss); }
+.pl-bar::before { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--rule); }
+
+.empty { padding: 40px 24px; text-align: center; color: var(--ink-dim); font-size: 14.5px; }
+.empty b { display: block; color: var(--ink); font-size: 16px; margin-bottom: 6px; font-weight: 600; }
+
+/* ------------------------------------------------------------------ charts */
+
+.chart { width: 100%; display: block; overflow: visible; }
+.chart text { font-family: var(--ui); font-variant-numeric: tabular-nums; }
+.ax { fill: var(--ink-dim); font-size: 11.5px; }
+.gridline { stroke: var(--rule-soft); stroke-width: 1; }
+.baseline { stroke: var(--rule); stroke-width: 1; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 14px; font-size: 13px; color: var(--ink-dim); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.legend i { width: 11px; height: 11px; border-radius: 3px; flex: none; }
+.legend i.line { height: 2px; border-radius: 1px; width: 15px; }
+
+/* allocation bars */
+.alloc-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 14px; align-items: baseline; margin-bottom: 14px; }
+.alloc-row:last-child { margin-bottom: 0; }
+.alloc-name { font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.alloc-name i { width: 9px; height: 9px; border-radius: 2px; flex: none; }
+.alloc-val { font-size: 14px; font-weight: 600; }
+.alloc-val em { font-style: normal; color: var(--ink-dim); font-weight: 500; font-size: 12.5px; margin-left: 6px; }
+.alloc-track { grid-column: 1 / -1; height: 9px; background: var(--rule-soft); border-radius: 0 5px 5px 0; overflow: hidden; }
+.alloc-track span { display: block; height: 100%; border-radius: 0 5px 5px 0; }
+
+/* -------------------------------------------------------------- the tooltip */
+
+.tip {
+  position: fixed; z-index: 90; pointer-events: none;
+  background: #060A16; border: 1px solid var(--rule);
+  border-radius: 9px; padding: 9px 12px;
+  font-size: 13px; line-height: 1.45;
+  box-shadow: 0 12px 34px rgba(0,0,0,.6);
+  opacity: 0; transform: translateY(3px); transition: opacity .12s, transform .12s;
+  max-width: 260px;
+}
+.tip.show { opacity: 1; transform: translateY(0); }
+.tip b { display: block; margin-bottom: 3px; }
+.tip dl { display: grid; grid-template-columns: auto auto; gap: 1px 12px; }
+.tip dt { color: var(--ink-dim); }
+.tip dd { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* -------------------------------------------------------------------- nudge */
+
+.nudge {
+  display: flex; gap: 14px; align-items: flex-start;
+  padding: 17px 19px; border-radius: 12px;
+  background: var(--card); border: 1px solid var(--rule);
+  border-left: 3px solid var(--brass);
+}
+.nudge-ico { font-size: 19px; line-height: 1.3; flex: none; }
+.nudge h3 { font-size: 15.5px; font-weight: 600; margin-bottom: 3px; }
+.nudge p { font-size: 14px; color: var(--ink-dim); }
+.nudge .ctl { margin-top: 11px; }
+
+/* ------------------------------------------------------------------- modal */
+
+.scrim {
+  position: fixed; inset: 0; z-index: 100;
+  background: rgba(4, 7, 16, .74); backdrop-filter: blur(3px);
+  display: grid; place-items: center; padding: 18px;
+  opacity: 0; pointer-events: none; transition: opacity .16s;
+}
+.scrim.show { opacity: 1; pointer-events: auto; }
+
+.modal {
+  width: min(560px, 100%); max-height: 88vh; overflow-y: auto;
+  background: var(--card); border: 1px solid var(--rule);
+  border-radius: 16px; padding: 24px;
+  transform: translateY(8px) scale(.99); transition: transform .18s;
+}
+.scrim.show .modal { transform: none; }
+
+.modal h2 { font-family: var(--display); font-size: 22px; font-weight: 600; margin-bottom: 4px; font-variation-settings: "SOFT" 40, "WONK" 1; }
+.modal > p { font-size: 13.5px; color: var(--ink-dim); margin-bottom: 20px; }
+
+.field { margin-bottom: 15px; }
+.field label { display: block; font-size: 13px; color: var(--ink-dim); margin-bottom: 5px; }
+.field input, .field select, .field textarea {
+  width: 100%; height: 40px; padding: 0 12px;
+  background: var(--plane); border: 1px solid var(--rule); border-radius: 8px;
+  color: var(--ink); font-family: var(--ui); font-size: 14.5px;
+  font-variant-numeric: tabular-nums;
+}
+.field textarea { height: auto; min-height: 62px; padding: 10px 12px; resize: vertical; line-height: 1.5; }
+.field input:focus, .field select:focus, .field textarea:focus { border-color: var(--brass); outline: none; }
+.field .hint { font-size: 12px; color: var(--ink-dim); margin-top: 5px; }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 480px) { .field-row { grid-template-columns: 1fr; } }
+
+.modal-foot { display: flex; gap: 10px; justify-content: flex-end; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--rule); flex-wrap: wrap; }
+.modal-foot .spacer { margin-right: auto; }
+
+/* ------------------------------------------------------------------- footer */
+
+.foot {
+  max-width: var(--maxw); margin: 0 auto;
+  padding: 28px clamp(14px, 3vw, 28px) 48px;
+  border-top: 1px solid var(--rule-soft);
+  font-size: 12.5px; color: var(--ink-dim); line-height: 1.65;
+}
+.foot p + p { margin-top: 7px; }
+
+/* ------------------------------------------------------------------- toast */
+
+.toast {
+  position: fixed; left: 50%; bottom: 26px; z-index: 120;
+  transform: translate(-50%, 14px);
+  background: var(--raised); border: 1px solid var(--brass-deep);
+  border-radius: 999px; padding: 11px 20px; font-size: 14px;
+  box-shadow: 0 14px 40px rgba(0,0,0,.55);
+  opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* a quiet pulse on the live dot only — the one piece of ambient motion */
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--gain); flex: none; }
+.dot.live { animation: breathe 2.6s ease-in-out infinite; }
+.dot.off { background: var(--ink-dim); }
+.dot.warn { background: var(--brass); }
+@keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+.sr {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* ===========================================================================
+   Motion
+   Two rules decide what moves. One orchestrated moment on load: the chain
+   forging link by link, because that is the thing the app is about. After
+   that, motion only ever reports a change — a figure that moved, a price
+   that ticked, a month that just got funded. Nothing moves to decorate.
+   Everything here is switched off under prefers-reduced-motion.
+   =========================================================================== */
+
+/* ---- the one load moment: the chain forges, left to right ---- */
+@keyframes forge {
+  0%   { transform: scale(.55) translateY(7px); opacity: 0; }
+  55%  { transform: scale(1.09) translateY(0);  opacity: 1; }
+  100% { transform: scale(1)    translateY(0);  opacity: 1; }
+}
+.chain.forging .lnk i {
+  animation: forge .44s cubic-bezier(.34, 1.4, .5, 1) backwards;
+}
+.chain.forging .lnk b {
+  animation: linkLabel .4s ease backwards;
+}
+@keyframes linkLabel { from { opacity: 0; } to { opacity: 1; } }
+
+/* the check mark lands just after its cell */
+@keyframes tick { from { transform: rotate(-45deg) scale(0); } to { transform: rotate(-45deg) scale(1); } }
+.chain.forging .lnk.hit i::after { animation: tick .3s cubic-bezier(.34, 1.5, .5, 1) backwards; }
+
+/* ---- a month that just got funded: one stamp, then done ---- */
+@keyframes stamp {
+  0%   { transform: scale(1);   box-shadow: 0 0 0 0   rgba(232,163,61,.75); }
+  35%  { transform: scale(1.16); box-shadow: 0 0 0 7px rgba(232,163,61,.28); }
+  100% { transform: scale(1);   box-shadow: 0 0 0 16px rgba(232,163,61,0); }
+}
+.lnk.just-funded i { animation: stamp .72s cubic-bezier(.3,1.3,.5,1); }
+
+/* ---- a milestone run: one ring, once. Not confetti. ---- */
+@keyframes ring {
+  from { transform: scale(.82); opacity: .5; }
+  to   { transform: scale(1.06); opacity: 0; }
+}
+.milestone-ring {
+  position: absolute; inset: -6px; border-radius: 16px; pointer-events: none;
+  border: 2px solid var(--brass); animation: ring .95s ease-out forwards;
+}
+
+/* ---- a price that ticked: the cell carries the direction, briefly ---- */
+@keyframes tickUp   { 0% { background: var(--gain-wash); } 100% { background: transparent; } }
+@keyframes tickDown { 0% { background: var(--loss-wash); } 100% { background: transparent; } }
+td.ticked-up   { animation: tickUp 1.5s ease-out; }
+td.ticked-down { animation: tickDown 1.5s ease-out; }
+
+/* ---- charts trace themselves on first draw ---- */
+.chart path.draw { animation: draw 1.15s cubic-bezier(.3,.7,.3,1) forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.chart circle.pop { animation: pop .3s cubic-bezier(.34,1.5,.5,1) backwards; animation-delay: 1s; }
+@keyframes pop { from { transform: scale(0); transform-origin: center; } to { transform: scale(1); } }
+
+/* ---- allocation bars grow from the baseline, once ---- */
+@keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.alloc-track span.growing { transform-origin: left center; animation: grow .72s cubic-bezier(.2,.8,.2,1) backwards; }
+
+/* ---- the goal bar fills from empty on first paint ---- */
+.goal-fill-in { animation: goalFill 1.25s cubic-bezier(.2,.8,.2,1) backwards; }
+@keyframes goalFill { from { width: 0 !important; } }
+
+/* ---- the refresh control turns while it is working ---- */
+@keyframes spin { to { transform: rotate(360deg); } }
+.dot.working { animation: spin .9s linear infinite, breathe 1.4s ease-in-out infinite;
+  border-radius: 2px; background: var(--brass); }
+
+/* ---- the hero arrives once, as one piece, not section by section ---- */
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+body.first-paint .hero > *       { animation: rise .5s ease backwards; }
+body.first-paint .hero-eyebrow   { animation-delay: .02s; }
+body.first-paint h1              { animation-delay: .08s; }
+body.first-paint .hero-sub       { animation-delay: .14s; }
+body.first-paint .figures        { animation-delay: .46s; }
+body.first-paint .reframe        { animation-delay: .56s; }
+
+/* Honour the system setting. Everything above is decoration on top of a
+   page that is already complete and readable without it. */
+@media (prefers-reduced-motion: reduce) {
+  .chain.forging .lnk i, .chain.forging .lnk b, .chain.forging .lnk.hit i::after,
+  .lnk.just-funded i, .milestone-ring, td.ticked-up, td.ticked-down,
+  .chart path.draw, .chart circle.pop, .alloc-track span.growing,
+  .goal-fill-in, .dot.working, body.first-paint .hero > * {
+    animation: none !important;
+  }
+  .chart path.draw { stroke-dashoffset: 0 !important; }
+}
+
+/* the band under the lines arrives after they have been traced */
+.chart polygon.fade-in { animation: fadeIn .55s ease .85s backwards; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .chart polygon.fade-in { animation: none !important; } }
+
+/* ===========================================================================
+   Books
+   One panel per market, each counted in its own currency. The only
+   conversion that touches a holding happens in the strip at the foot of a
+   panel, where the book joins the net worth - and that strip shows its rate.
+   =========================================================================== */
+
+.books { display: grid; gap: 20px; }
+
+.book-head {
+  display: flex; align-items: baseline; gap: 11px; flex-wrap: wrap;
+  padding: 16px 18px 13px;
+  border-bottom: 1px solid var(--rule);
+  background: linear-gradient(180deg, var(--raised), transparent);
+}
+.book-head h3 {
+  font-family: var(--display);
+  font-size: 19px; font-weight: 600; letter-spacing: -0.012em;
+  font-variation-settings: "SOFT" 40, "WONK" 1;
+}
+.book-ccy {
+  font-size: 12px; font-weight: 600; letter-spacing: .02em;
+  padding: 3px 9px; border-radius: 999px;
+  color: var(--brass); border: 1px solid var(--brass-deep); background: var(--brass-wash);
+}
+.book-head p { width: 100%; font-size: 13px; color: var(--ink-dim); margin-top: 1px; }
+.book-head p .up, .book-head p .down { font-weight: 500; }
+
+.ledger tfoot td {
+  border-top: 1px solid var(--rule);
+  border-bottom: 0;
+  background: var(--raised);
+  font-weight: 600;
+  padding-top: 11px; padding-bottom: 12px;
+}
+.foot-k {
+  display: block; font-size: 11px; font-weight: 500;
+  color: var(--ink-dim); margin-bottom: 1px;
+}
+
+.book-roll {
+  padding: 13px 18px;
+  border-top: 1px solid var(--rule-soft);
+  background: rgba(232, 163, 61, .05);
+  font-size: 13.5px; color: var(--ink-dim);
+}
+.book-roll b { color: var(--brass); font-weight: 600; }
+.book-roll.missing { background: rgba(255, 107, 122, .07); color: var(--loss); }
+
+/* ---- setting an exchange rate by hand ---- */
+.rates {
+  margin-top: 20px; padding-top: 18px;
+  border-top: 1px solid var(--rule);
+}
+.rates h4 {
+  font-family: var(--display); font-size: 17px; font-weight: 600;
+  font-variation-settings: "SOFT" 40, "WONK" 1; margin-bottom: 4px;
+}
+.rate-row {
+  display: grid; grid-template-columns: 1fr 134px; gap: 4px 12px;
+  align-items: center; margin-bottom: 12px;
+}
+.rate-row label { font-size: 13.5px; color: var(--ink); }
+.rate-row input {
+  width: 100%; height: 38px; padding: 0 12px;
+  background: var(--plane); border: 1px solid var(--rule); border-radius: 8px;
+  color: var(--ink); font-family: var(--ui); font-size: 14.5px;
+  font-variant-numeric: tabular-nums; text-align: right;
+}
+.rate-row input:focus { border-color: var(--brass); outline: none; }
+.rate-row input::placeholder { color: var(--ink-dim); opacity: .75; }
+.rate-row .rate-now {
+  grid-column: 1 / -1; font-size: 12px; color: var(--ink-dim); margin-top: -2px;
+}
+@media (max-width: 480px) {
+  .rate-row { grid-template-columns: 1fr; }
+  .rate-row input { text-align: left; }
+}
+
+/* ------------------------------------------------------- gold and silver */
+
+/* A control carries display:inline-flex, which outranks the browser's own
+   [hidden] rule. Without this, every "Remove" button shows on an Add dialog. */
+[hidden] { display: none !important; }
+
+.modal .hint { font-size: 12.5px; color: var(--ink-dim); line-height: 1.5; margin: 10px 0 0; }
+.modal .hint + .hint { margin-top: 7px; }
+
+.metal-board {
+  display: grid; gap: 14px; margin-bottom: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+}
+.metal-card {
+  background: var(--card); border: 1px solid var(--rule); border-radius: 14px;
+  padding: 17px 18px 15px; position: relative; overflow: hidden;
+  /* Cards sit side by side with different numbers of purity rows. Pinning the
+     tail to the bottom keeps the two reading as one board. */
+  display: flex; flex-direction: column;
+}
+.metal-card .metal-foot { margin-top: auto; }
+/* A single hairline of metal at the top edge. Enough to tell the two cards
+   apart at a glance without tinting the numbers. */
+.metal-card::before {
+  content: ''; position: absolute; inset: 0 0 auto; height: 2px;
+  background: linear-gradient(90deg, var(--brass), rgba(232,163,61,0));
+}
+.metal-card.silver::before {
+  background: linear-gradient(90deg, #AEB7CE, rgba(174,183,206,0));
+}
+.metal-top { display: flex; align-items: center; gap: 9px; margin-bottom: 11px; }
+.metal-top h3 {
+  margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .09em;
+  text-transform: uppercase; color: var(--ink-dim);
+}
+.metal-big { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.metal-big .num {
+  font-family: var(--display); font-size: 31px; font-weight: 600;
+  letter-spacing: -.015em; font-variant-numeric: tabular-nums; line-height: 1;
+}
+.metal-unit { font-size: 11.5px; color: var(--ink-dim); line-height: 1.35; }
+.metal-move { font-size: 12.5px; font-variant-numeric: tabular-nums; margin-left: auto; }
+
+.purity-ladder {
+  margin: 13px 0 0; border-top: 1px solid var(--rule); padding-top: 4px;
+}
+.purity-row {
+  display: flex; justify-content: space-between; align-items: baseline;
+  padding: 4px 0; font-size: 13px;
+}
+.purity-row + .purity-row { border-top: 1px solid rgba(42,55,97,.5); }
+.purity-k { color: var(--ink-dim); }
+.purity-v { font-variant-numeric: tabular-nums; }
+.purity-v i { color: var(--ink-dim); font-style: normal; font-size: 11px; }
+.purity-row.lead .purity-k, .purity-row.lead .purity-v { color: var(--ink); font-weight: 500; }
+
+.metal-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--rule);
+  font-size: 12.5px; color: var(--ink-dim); flex-wrap: wrap;
+}
+.metal-prov { margin-top: 9px; font-size: 11.5px; color: var(--ink-faint); line-height: 1.5; }
+.metal-sym {
+  font-family: var(--mono); font-size: 10.5px; color: var(--ink-dim);
+  background: var(--raised); border-radius: 4px; padding: 1px 5px;
+}
+.metal-held {
+  margin-top: 10px; padding: 8px 10px; border-radius: 8px;
+  background: var(--raised); font-size: 12.5px; color: var(--ink);
+}
+.metal-none { font-size: 13px; color: var(--ink-dim); line-height: 1.55; }
+.metal-none .ctl { margin-top: 11px; }
+
+.metal-table tfoot td { border-top: 1px solid var(--rule); }
+.empty {
+  text-align: left; color: var(--ink-dim); padding: 20px 14px; font-size: 13.5px;
+  line-height: 1.6; max-width: 62ch;
+}
+.empty .ctl { display: block; margin-top: 13px; }
+
+@media (max-width: 420px) {
+  .metal-big .num { font-size: 26px; }
+  .metal-move { margin-left: 0; }
+}

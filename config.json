@@ -1,0 +1,225 @@
+{
+  "_comment": "Seed data. On first load this file is imported into your local store (or Firestore if you have signed in). After that, edit everything inside the app — this file is only the starting point. Replace the sample holdings with your own.",
+  "appName": "Thodar",
+  "tagline": "An unbroken series",
+  "settings": {
+    "displayCurrency": "INR",
+    "numberFormat": "indian",
+    "monthlyTarget": 25000,
+    "targetCurrency": "INR",
+    "refreshSeconds": 60,
+    "assumedAnnualReturn": 10,
+    "projectionYears": 15,
+    "goal": {
+      "label": "First crore",
+      "amount": 10000000,
+      "currency": "INR"
+    }
+  },
+  "holdings": [
+    {
+      "symbol": "RELIANCE.NS",
+      "name": "Reliance Industries",
+      "assetClass": "Indian equity",
+      "quantity": 40,
+      "avgCost": 2380,
+      "currency": "INR",
+      "samplePrice": 2588.4
+    },
+    {
+      "symbol": "TCS.NS",
+      "name": "Tata Consultancy",
+      "assetClass": "Indian equity",
+      "quantity": 15,
+      "avgCost": 3650,
+      "currency": "INR",
+      "samplePrice": 3702.55
+    },
+    {
+      "symbol": "HDFCBANK.NS",
+      "name": "HDFC Bank",
+      "assetClass": "Indian equity",
+      "quantity": 60,
+      "avgCost": 1520,
+      "currency": "INR",
+      "samplePrice": 1688.9
+    },
+    {
+      "symbol": "INFY.BO",
+      "name": "Infosys",
+      "assetClass": "Indian equity",
+      "quantity": 30,
+      "avgCost": 1410,
+      "currency": "INR",
+      "samplePrice": 1372.1
+    },
+    {
+      "symbol": "VOO",
+      "name": "Vanguard S&P 500",
+      "assetClass": "Global equity",
+      "quantity": 6,
+      "avgCost": 468,
+      "currency": "USD",
+      "samplePrice": 574.82
+    },
+    {
+      "symbol": "MSFT",
+      "name": "Microsoft",
+      "assetClass": "Global equity",
+      "quantity": 4,
+      "avgCost": 395,
+      "currency": "USD",
+      "samplePrice": 431.17
+    },
+    {
+      "symbol": "GOLDBEES.NS",
+      "name": "Nippon Gold ETF",
+      "assetClass": "Gold",
+      "quantity": 300,
+      "avgCost": 62,
+      "currency": "INR",
+      "samplePrice": 78.64
+    }
+  ],
+  "manualAssets": [
+    {
+      "name": "EPF balance",
+      "assetClass": "Retirement",
+      "value": 840000,
+      "currency": "INR",
+      "note": "Updated from the EPFO passbook"
+    },
+    {
+      "name": "PPF account",
+      "assetClass": "Retirement",
+      "value": 420000,
+      "currency": "INR"
+    },
+    {
+      "name": "Bank fixed deposit",
+      "assetClass": "Fixed income",
+      "value": 300000,
+      "currency": "INR"
+    },
+    {
+      "name": "Savings balance",
+      "assetClass": "Cash",
+      "value": 125000,
+      "currency": "INR"
+    }
+  ],
+  "liabilities": [
+    {
+      "name": "Home loan",
+      "value": 1850000,
+      "currency": "INR",
+      "note": "Outstanding principal"
+    }
+  ],
+  "contributions": [
+    {
+      "date": "2026-01-06",
+      "amount": 25000,
+      "currency": "INR",
+      "destination": "Index fund SIP"
+    },
+    {
+      "date": "2026-02-05",
+      "amount": 25000,
+      "currency": "INR",
+      "destination": "Index fund SIP"
+    },
+    {
+      "date": "2026-03-05",
+      "amount": 25000,
+      "currency": "INR",
+      "destination": "Index fund SIP"
+    },
+    {
+      "date": "2026-04-06",
+      "amount": 30000,
+      "currency": "INR",
+      "destination": "Index fund SIP + top-up"
+    },
+    {
+      "date": "2026-05-05",
+      "amount": 25000,
+      "currency": "INR",
+      "destination": "Index fund SIP"
+    },
+    {
+      "date": "2026-06-05",
+      "amount": 25000,
+      "currency": "INR",
+      "destination": "Index fund SIP"
+    },
+    {
+      "date": "2026-07-06",
+      "amount": 25000,
+      "currency": "INR",
+      "destination": "Index fund SIP"
+    },
+    {
+      "date": "2026-08-05",
+      "amount": 25000,
+      "currency": "INR",
+      "destination": "Index fund SIP"
+    },
+    {
+      "date": "2026-09-05",
+      "amount": 25000,
+      "currency": "INR",
+      "destination": "Index fund SIP"
+    },
+    {
+      "date": "2026-10-06",
+      "amount": 35000,
+      "currency": "INR",
+      "destination": "Index fund SIP + bonus"
+    },
+    {
+      "date": "2026-11-05",
+      "amount": 25000,
+      "currency": "INR",
+      "destination": "Index fund SIP"
+    },
+    {
+      "date": "2026-12-04",
+      "amount": 25000,
+      "currency": "INR",
+      "destination": "Index fund SIP"
+    }
+  ],
+  "_samplePriceNote": "samplePrice is demo scaffolding so the dashboard is explorable before a live feed connects. These are NOT real quotes and the app labels every such row 'Sample price'. Delete the samplePrice fields once you put in your own holdings.",
+  "metals": [
+    {
+      "id": "m-gold-jewel",
+      "name": "Family jewellery",
+      "metal": "gold",
+      "purity": "916",
+      "grams": 96,
+      "note": "Bank locker · sample row, replace with yours"
+    },
+    {
+      "id": "m-gold-coin",
+      "name": "Sovereign coins",
+      "metal": "gold",
+      "purity": "999",
+      "grams": 24,
+      "note": "3 coins of 8 g"
+    },
+    {
+      "id": "m-silver",
+      "name": "Silver articles and pooja items",
+      "metal": "silver",
+      "purity": "925",
+      "grams": 850,
+      "note": ""
+    }
+  ],
+  "sampleSpot": {
+    "_note": "Illustrative only, NOT a quote. Lets the gold and silver board be explored before a relay answers. Shown with a 'Sample rate' chip, excluded from saved history, and replaced the moment a real spot price or your own rate arrives.",
+    "gold": 4150.0,
+    "silver": 52.0
+  }
+}

@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thodar · Net worth and investing streak</title>
+<meta name="description" content="A personal net worth ledger for Indian and global markets, built around the one thing you control: showing up every month.">
+<meta name="theme-color" content="#0A0F1F">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Fraunces:opsz,wght,SOFT,WONK@9..144,400..700,0..100,0..1&display=swap">
+<link rel="stylesheet" href="app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230A0F1F'/%3E%3Cg fill='%23E8A33D'%3E%3Crect x='5' y='18' width='4' height='9' rx='1'/%3E%3Crect x='11' y='13' width='4' height='14' rx='1'/%3E%3Crect x='17' y='9' width='4' height='18' rx='1'/%3E%3Crect x='23' y='5' width='4' height='22' rx='1'/%3E%3C/g%3E%3C/svg%3E">
+</head>
+<body>
+
+<!-- ------------------------------------------------------------- top rail -->
+<header class="rail">
+  <div class="mark">
+    <b>Thodar</b>
+    <span>An unbroken series</span>
+  </div>
+
+  <button class="ctl quiet" id="refreshBtn" title="Fetch prices now">
+    <span class="dot off" id="feedDot" aria-hidden="true"></span>
+    <span id="feedText">Starting</span>
+  </button>
+
+  <span class="ctl-wrap">
+    <label class="sr" for="ccyPick">Display currency</label>
+    <select class="ctl" id="ccyPick">
+      <option value="INR">₹ INR</option><option value="USD">$ USD</option>
+      <option value="EUR">€ EUR</option><option value="GBP">£ GBP</option>
+      <option value="AED">AED</option><option value="SGD">S$ SGD</option>
+      <option value="AUD">A$ AUD</option><option value="CAD">C$ CAD</option>
+      <option value="JPY">¥ JPY</option><option value="CHF">CHF</option>
+      <option value="HKD">HK$ HKD</option><option value="MYR">MYR</option>
+      <option value="LKR">LKR</option><option value="SAR">SAR</option>
+    </select>
+  </span>
+
+  <button class="ctl quiet" id="settingsBtn" title="Settings">Settings</button>
+  <button class="ctl" id="authBtn">Sign in</button>
+</header>
+
+<main class="shell">
+
+  <!-- shown only when a currency conversion could not be made -->
+  <div id="fxWarn" hidden style="margin-bottom:22px"></div>
+
+  <!-- ------------------------------------------- hero: the streak, not the money -->
+  <section class="hero">
+    <p class="hero-eyebrow" id="heroEyebrow">Reading your ledger</p>
+    <h1 id="heroLine">&nbsp;</h1>
+    <p class="hero-sub" id="heroSub"></p>
+
+    <div class="chain" id="chain" role="group" aria-label="Months you invested, oldest first"></div>
+
+    <div id="goalWrap" hidden style="margin-top:26px">
+      <div style="height:7px;background:var(--rule-soft);border-radius:4px;overflow:hidden">
+        <div id="goalBar" style="height:100%;width:0;background:linear-gradient(90deg,var(--brass-deep),var(--brass));border-radius:4px;transition:width .9s cubic-bezier(.2,.8,.2,1)"></div>
+      </div>
+      <p id="goalText" style="font-size:13px;color:var(--ink-dim);margin-top:8px"></p>
+    </div>
+
+    <dl class="figures" id="figures"></dl>
+    <p class="reframe" id="reframe"></p>
+  </section>
+
+  <!-- --------------------------------------------------------------- the nudge -->
+  <section class="sec">
+    <div class="nudge" id="nudge"></div>
+  </section>
+
+  <!-- ------------------------------------------------------------- holdings -->
+  <section class="sec">
+    <div class="sec-head">
+      <h2>Holdings</h2>
+      <button class="ctl" id="addHoldingBtn">Add a holding</button>
+      <p>Each market keeps its own books. Indian symbols end in <b>.NS</b> for NSE or <b>.BO</b> for BSE and are counted in rupees; US symbols are counted in dollars. Nothing is converted until it reaches your net worth.</p>
+    </div>
+    <div class="books" id="books"></div>
+  </section>
+
+  <!-- ------------------------------------------------------- gold and silver -->
+  <section class="sec">
+    <div class="sec-head">
+      <h2>Gold and silver</h2>
+      <button class="ctl" id="addMetalBtn">Add metal you hold</button>
+      <p>Held by <b>weight and purity</b>, not by a rupee figure that goes stale. Rates below are
+         international spot converted at today&rsquo;s exchange rate &mdash; an Indian shop charges more than
+         that and pays less, because import duty, GST and making charges sit on top. Put your own
+         rate in and everything here follows it.</p>
+    </div>
+    <div class="metal-board" id="metalBoard"></div>
+    <div id="metalWarn" hidden></div>
+    <div class="panel">
+      <div class="scroll-x">
+        <table class="ledger metal-table">
+          <thead><tr>
+            <th scope="col">What you hold</th><th scope="col">Weight</th>
+            <th scope="col">Rate used</th><th scope="col">Value</th>
+            <th scope="col"><span class="sr">Actions</span></th>
+          </tr></thead>
+          <tbody id="metalBody"></tbody>
+          <tfoot id="metalFoot"></tfoot>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ------------------------------------------- everything without a ticker -->
+  <section class="sec">
+    <div class="sec-head">
+      <h2>Everything else you own and owe</h2>
+      <button class="ctl" id="addAssetBtn">Add an asset</button>
+      <button class="ctl" id="addDebtBtn">Add a debt</button>
+      <p>EPF, PPF, NPS, deposits, property, cash — and the loans that come off the total.</p>
+    </div>
+    <div class="panel">
+      <div class="scroll-x">
+        <table class="ledger">
+          <thead><tr>
+            <th scope="col">Item</th><th scope="col">Value</th><th scope="col">Currency</th><th scope="col"><span class="sr">Actions</span></th>
+          </tr></thead>
+          <tbody id="otherBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- --------------------------------------------------- allocation + trend -->
+  <section class="sec">
+    <div class="two-up">
+      <div>
+        <div class="sec-head"><h2>Where it all sits</h2></div>
+        <div class="panel panel-pad">
+          <div id="alloc"></div>
+          <div id="ccySplit"></div>
+        </div>
+      </div>
+      <div>
+        <div class="sec-head"><h2>Net worth over time</h2></div>
+        <div class="panel panel-pad">
+          <div id="trend"></div>
+          <div class="legend" id="trendLegend"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ------------------------------------------------------------ projection -->
+  <section class="sec">
+    <div class="sec-head">
+      <h2>If the habit holds</h2>
+      <button class="ctl quiet" id="projSettings" onclick="window.__thodar.openSettings()">Change the assumptions</button>
+    </div>
+    <div class="panel panel-pad">
+      <div id="projBox"></div>
+      <div class="legend" id="projLegend"></div>
+      <p id="projNote" style="margin-top:16px;font-size:14px;line-height:1.6"></p>
+    </div>
+  </section>
+
+  <!-- --------------------------------------------------------- contributions -->
+  <section class="sec">
+    <div class="sec-head">
+      <h2>What you have invested</h2>
+      <button class="ctl primary" id="logBtn">Log an investment</button>
+      <p>The list the streak is counted from. The holdings table says what things are worth; this says that you showed up.</p>
+    </div>
+    <div class="panel" id="contribWrap">
+      <div class="scroll-x">
+        <table class="ledger">
+          <thead><tr>
+            <th scope="col">Where it went</th><th scope="col">Amount</th><th scope="col">Currency</th><th scope="col"><span class="sr">Actions</span></th>
+          </tr></thead>
+          <tbody id="contribBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ------------------------------------------------------------ your copy -->
+  <section class="sec">
+    <div class="sec-head"><h2>Your copy of the ledger</h2>
+      <p>Everything here is yours. Download it, move it between devices, or keep a backup in your own files.</p>
+    </div>
+    <div class="panel panel-pad" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <button class="ctl" id="exportBtn">Download as JSON</button>
+      <label class="ctl" for="importInput" style="cursor:pointer">Load from a file
+        <input type="file" id="importInput" accept="application/json,.json" style="display:none"></label>
+      <span style="font-size:13px;color:var(--ink-dim)">Loading a file replaces what is on screen.</span>
+    </div>
+  </section>
+
+</main>
+
+<footer class="foot" id="foot"></footer>
+
+<!-- ------------------------------------------------------------------ modals -->
+<div class="scrim" id="holdingModal" role="dialog" aria-modal="true" aria-labelledby="holdingTitle">
+  <div class="modal">
+    <h2 id="holdingTitle">Add a holding</h2>
+    <p>The symbol has to match the one the price feed uses.</p>
+    <div id="holdingForm"></div>
+    <div class="modal-foot">
+      <button class="ctl quiet spacer" id="holdingDelete" hidden>Remove this holding</button>
+      <button class="ctl" data-close="#holdingModal">Cancel</button>
+      <button class="ctl primary" id="holdingSave">Save holding</button>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="contribModal" role="dialog" aria-modal="true" aria-labelledby="contribTitle">
+  <div class="modal">
+    <h2 id="contribTitle">Log an investment</h2>
+    <p>Every entry here is a month the chain stays unbroken.</p>
+    <div id="contribForm"></div>
+    <div class="modal-foot">
+      <button class="ctl quiet spacer" id="contribDelete" hidden>Delete entry</button>
+      <button class="ctl" data-close="#contribModal">Cancel</button>
+      <button class="ctl primary" id="contribSave">Save entry</button>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="assetModal" role="dialog" aria-modal="true" aria-labelledby="assetTitle">
+  <div class="modal">
+    <h2 id="assetTitle">Add an asset</h2>
+    <p id="assetBlurb"></p>
+    <div id="assetForm"></div>
+    <div class="modal-foot">
+      <button class="ctl quiet spacer" id="assetDelete" hidden>Remove</button>
+      <button class="ctl" data-close="#assetModal">Cancel</button>
+      <button class="ctl primary" id="assetSave">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="metalModal" role="dialog" aria-modal="true" aria-labelledby="metalTitle">
+  <div class="modal">
+    <h2 id="metalTitle">Add gold or silver you hold</h2>
+    <p>Weight and purity. The value looks after itself.</p>
+    <div id="metalForm"></div>
+    <div class="modal-foot">
+      <button class="ctl quiet spacer" id="metalDelete" hidden>Remove</button>
+      <button class="ctl" data-close="#metalModal">Cancel</button>
+      <button class="ctl primary" id="metalSave">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="metalRateModal" role="dialog" aria-modal="true" aria-labelledby="mrTitle">
+  <div class="modal">
+    <h2 id="mrTitle">Your own rate</h2>
+    <p>Use the rate you would actually transact at, from your jeweller&rsquo;s board or the
+       bullion association&rsquo;s published rate.</p>
+    <div id="mrForm"></div>
+    <div class="modal-foot">
+      <button class="ctl quiet spacer" id="mrClear" hidden>Use spot instead</button>
+      <button class="ctl" data-close="#metalRateModal">Cancel</button>
+      <button class="ctl primary" id="mrSave">Save rate</button>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="modal">
+    <h2 id="settingsTitle">Settings</h2>
+    <p>Currency, your monthly target, and what the projection assumes.</p>
+    <div id="settingsForm"></div>
+    <div class="modal-foot">
+      <button class="ctl" data-close="#settingsModal">Cancel</button>
+      <button class="ctl primary" id="settingsSave">Save settings</button>
+    </div>
+  </div>
+</div>
+
+<script src="firebase-config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
