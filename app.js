@@ -3863,3 +3863,64 @@ const PeakDash = (() => {
 function renderDashboard(c) {
   try { PeakDash.render(c); } catch (e) { console.error('Dashboard:', e); }
 }
+
+
+/* ===========================================================================
+   Themes
+   Six looks for the same ledger, picked at the top of Settings. The choice
+   applies at once, is remembered on this device, and is set again from the
+   <head> of index.html before the first paint so the page never flashes in
+   the wrong theme. All colour lives in app.css; this only names the theme.
+   =========================================================================== */
+const THEMES = [
+  { id: 'day',           name: 'Day',              note: 'Light and plain',          bar: '#F3F6FA' },
+  { id: 'night',         name: 'Night',            note: 'Solid dark ink',           bar: '#0A0F1F' },
+  { id: 'transparent',   name: 'Transparent',      note: 'Clear glass on soft blue', bar: '#2E4F8A' },
+  { id: 'futuristic',    name: 'Futuristic glass', note: 'Neon on deep space',       bar: '#05060F' },
+  { id: 'liquid',        name: 'Liquid glass',     note: 'Bright frosted pastel',    bar: '#EEE4F6' },
+  { id: 'glassmorphism', name: 'Glassmorphism',    note: 'Frosted panes on violet',  bar: '#3A268F' }
+];
+const LS_THEME = 'thodar-theme';
+const DEFAULT_THEME = 'transparent';
+
+function themeKnown(id) { return THEMES.some(t => t.id === id); }
+
+function applyTheme(id, remember) {
+  if (!themeKnown(id)) id = DEFAULT_THEME;
+  const root = document.documentElement;
+  root.classList.add('theme-swap');
+  root.setAttribute('data-theme', id);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', THEMES.find(t => t.id === id).bar);
+  if (remember) { try { localStorage.setItem(LS_THEME, id); } catch (e) { /* private mode */ } }
+  document.querySelectorAll('.theme-opt').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.getAttribute('data-pick') === id)));
+  requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('theme-swap')));
+}
+
+(function initThemes() {
+  let saved = null;
+  try { saved = localStorage.getItem(LS_THEME); } catch (e) { /* private mode */ }
+  applyTheme(themeKnown(saved) ? saved : DEFAULT_THEME, false);
+
+  const form = document.getElementById('settingsForm');
+  if (!form || document.getElementById('themeField')) return;
+  const box = document.createElement('div');
+  box.className = 'theme-field';
+  box.id = 'themeField';
+  box.innerHTML =
+    '<div class="theme-label" id="themeLabel">Theme</div>' +
+    '<div class="theme-grid" role="group" aria-labelledby="themeLabel">' +
+    THEMES.map(t =>
+      '<button type="button" class="theme-opt" data-pick="' + t.id + '" aria-pressed="false">' +
+        '<span class="theme-sw sw-' + t.id + '" aria-hidden="true"><i>Aa</i></span>' +
+        '<b>' + t.name + '</b><small>' + t.note + '</small></button>').join('') +
+    '</div>' +
+    '<div class="hint">Changes at once and is remembered on this device. Text colours follow the theme.</div>';
+  form.parentNode.insertBefore(box, form);
+  box.addEventListener('click', e => {
+    const b = e.target.closest('.theme-opt');
+    if (b) applyTheme(b.getAttribute('data-pick'), true);
+  });
+  applyTheme(document.documentElement.getAttribute('data-theme'), false);
+})();
