@@ -885,3 +885,133 @@ body.first-paint .reframe        { animation-delay: .56s; }
   font-size: max(11px, calc(var(--pk-u) * 15px)); color: #9299a8;
   white-space: normal !important; line-height: 1.4 !important;
 }
+
+
+/* ===========================================================================
+   Glass
+   Every surface is a pane of frosted glass over a slow wash of light. The
+   panes keep the ledger's structure - same rules, same radii - and only
+   change what they are made of. Remove this block to go back to solid ink.
+   =========================================================================== */
+
+:root {
+  --glass:        rgba(255, 255, 255, 0.055);
+  --glass-strong: rgba(22, 30, 60, 0.55);
+  --glass-edge:   rgba(255, 255, 255, 0.13);
+  --glass-shine:  inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  --glass-drop:   0 18px 50px -18px rgba(0, 0, 0, 0.55);
+  --frost:        blur(22px) saturate(160%);
+}
+
+/* the light the glass sits in front of */
+body { background: var(--plane); }
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(38vmax 38vmax at 12% 8%,  rgba(51, 140, 237, 0.30), transparent 70%),
+    radial-gradient(34vmax 34vmax at 88% 18%, rgba(232, 163, 61, 0.22), transparent 70%),
+    radial-gradient(40vmax 40vmax at 78% 92%, rgba(152, 135, 239, 0.24), transparent 70%),
+    radial-gradient(30vmax 30vmax at 8% 82%,  rgba(0, 168, 136, 0.18), transparent 70%),
+    linear-gradient(160deg, #0B1230 0%, #0A0F1F 55%, #0D1026 100%);
+}
+
+/* the panes */
+.hero, .panel, .nudge, .metal-card, .dash-stat, .dash-stage {
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shine), var(--glass-drop);
+  backdrop-filter: var(--frost); -webkit-backdrop-filter: var(--frost);
+}
+.hero {
+  background:
+    radial-gradient(ellipse 90% 120% at 100% 0%, rgba(232, 163, 61, 0.12), transparent 58%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.025));
+}
+.nudge { border-left: 3px solid var(--brass); }
+
+.rail {
+  background: rgba(10, 15, 31, 0.38);
+  border-bottom-color: var(--glass-edge);
+  backdrop-filter: var(--frost); -webkit-backdrop-filter: var(--frost);
+}
+
+/* controls: small panes of their own */
+.ctl {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--glass-edge);
+  box-shadow: var(--glass-shine);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+.ctl:hover { background: rgba(255, 255, 255, 0.11); }
+.ctl.primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+.ctl.quiet { background: transparent; border-color: transparent; box-shadow: none; }
+.ctl.quiet:hover { background: rgba(255, 255, 255, 0.08); border-color: var(--glass-edge); }
+
+/* things that were filled with solid ink now let the light through */
+.lnk i                  { background: rgba(255, 255, 255, 0.06); border-color: var(--glass-edge); }
+.ledger thead th        { background: rgba(255, 255, 255, 0.035); border-bottom-color: var(--glass-edge); }
+.ledger tbody tr:hover td { background: rgba(255, 255, 255, 0.05); }
+.ledger tfoot td        { background: rgba(255, 255, 255, 0.045); }
+.book-head              { background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), transparent); }
+.metal-sym, .metal-held { background: rgba(255, 255, 255, 0.07); }
+.field input, .field select, .field textarea, .rate-row input {
+  background: rgba(255, 255, 255, 0.05); border-color: var(--glass-edge);
+}
+.field select option, select.ctl option { background: var(--card); }
+.ctl.on:hover { background: var(--brass-wash); }
+
+/* floating glass: dialogs, the tooltip, the toast */
+.scrim { background: rgba(4, 7, 16, 0.45); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.modal, .tip, .toast {
+  background: var(--glass-strong);
+  border-color: var(--glass-edge);
+  backdrop-filter: blur(28px) saturate(170%); -webkit-backdrop-filter: blur(28px) saturate(170%);
+}
+.modal { box-shadow: var(--glass-shine), 0 30px 80px -20px rgba(0, 0, 0, 0.7); }
+.toast { border-color: rgba(232, 163, 61, 0.45); }
+
+.foot { border-top-color: var(--glass-edge); }
+
+/* Browsers without backdrop blur get a pane dark enough to read on. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .hero, .panel, .nudge, .metal-card, .dash-stat, .dash-stage { background: rgba(17, 24, 49, 0.88); }
+  .modal, .tip, .toast { background: rgba(17, 24, 49, 0.96); }
+}
+/* People who ask the system for less transparency get the solid ledger back. */
+@media (prefers-reduced-transparency: reduce) {
+  body::before { display: none; }
+  .hero, .panel, .nudge, .metal-card, .dash-stat, .dash-stage, .modal, .tip, .toast, .rail, .ctl {
+    background: var(--card); backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  .ctl.quiet { background: transparent; }
+  .ctl.primary { background: var(--brass); }
+}
+
+/* ---------------------------------------------------------------- soft blue
+   The screen itself is a soft blue instead of near-black. The panes take a
+   little navy into the glass so white figures keep their contrast, and the
+   secondary ink is lifted to read on the brighter ground. */
+
+:root {
+  --plane:     #2E4F8A;
+  --ink-dim:   #C3CFEA;
+  --ink-faint: #A2B2D8;
+  --glass:     rgba(14, 28, 66, 0.30);
+  --glass-strong: rgba(20, 38, 84, 0.72);
+  --glass-edge: rgba(255, 255, 255, 0.20);
+}
+body::before {
+  background:
+    radial-gradient(38vmax 38vmax at 12% 8%,  rgba(140, 190, 255, 0.45), transparent 70%),
+    radial-gradient(34vmax 34vmax at 88% 18%, rgba(170, 200, 255, 0.30), transparent 70%),
+    radial-gradient(40vmax 40vmax at 78% 92%, rgba(150, 160, 240, 0.35), transparent 70%),
+    radial-gradient(30vmax 30vmax at 8% 82%,  rgba(110, 200, 230, 0.28), transparent 70%),
+    linear-gradient(160deg, #3A62A6 0%, #2E4F8A 55%, #34558F 100%);
+}
+.hero {
+  background:
+    radial-gradient(ellipse 90% 120% at 100% 0%, rgba(232, 163, 61, 0.12), transparent 58%),
+    linear-gradient(160deg, rgba(14, 28, 66, 0.30), rgba(14, 28, 66, 0.40));
+}
+.rail { background: rgba(26, 46, 92, 0.50); }
+.dash-stage { background: rgba(10, 20, 50, 0.38); }
