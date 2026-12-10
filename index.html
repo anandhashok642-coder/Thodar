@@ -46,6 +46,19 @@
   <button class="ctl" id="authBtn">Sign in</button>
 </header>
 
+<!-- ------------------------------------------------------------ section tabs -->
+<nav class="viewnav" id="viewNav" aria-label="Sections">
+  <div class="viewnav-in">
+    <a href="#" data-view="ledger" class="on">Ledger</a>
+    <a href="#money" data-view="money">Money in &amp; out</a>
+    <a href="#health" data-view="health">Health &amp; goals</a>
+    <a href="#calculators" data-view="calc">Calculators</a>
+    <span class="viewnav-gap"></span>
+    <button class="ctl" id="navSyncBtn" type="button">Sync from broker</button>
+    <button class="ctl primary" id="navAddBtn" type="button">+ Add</button>
+  </div>
+</nav>
+
 <main class="shell">
 
   <!-- on the narrowest phones the way into the dashboard sits here, not in the rail -->
@@ -83,6 +96,7 @@
     <div class="sec-head">
       <h2>Holdings</h2>
       <button class="ctl" id="addHoldingBtn">Add a holding</button>
+      <button class="ctl primary" id="syncBtn">Sync from broker</button>
       <p>Each market keeps its own books. Indian symbols end in <b>.NS</b> for NSE or <b>.BO</b> for BSE and are counted in rupees; US symbols are counted in dollars. Nothing is converted until it reaches your net worth.</p>
     </div>
     <div class="books" id="books"></div>
@@ -199,6 +213,7 @@
         <input type="file" id="importInput" accept="application/json,.json" style="display:none"></label>
       <span style="font-size:13px;color:var(--ink-dim)">Loading a file replaces what is on screen.</span>
       <span class="spacer" style="flex:1"></span>
+      <button class="ctl" id="csvBtn">Import from CSV</button>
       <button class="ctl primary" id="exportBtn2">Create a report</button>
       <button class="ctl danger" id="freshBtn">Start fresh</button>
     </div>
@@ -218,6 +233,72 @@
   <div class="dash-stage" id="dashStage"></div>
   <p class="dash-note">Figures are in your display currency. Net worth is plotted only from the readings saved on
      days you opened the ledger, and the projection is the assumption you set in Settings &mdash; not a forecast.</p>
+</section>
+
+<!-- ------------------------------------------------------------- money in / out -->
+<section class="shell" id="moneyView" hidden aria-labelledby="moneyTitle">
+  <div class="sec-head">
+    <h2 id="moneyTitle">Money in and out</h2>
+    <button class="ctl" id="txnIncomeBtn">Add income</button>
+    <button class="ctl primary" id="txnExpenseBtn">Add expense</button>
+    <p>Where each month is going. Optional &mdash; the net worth ledger does not need it, but the
+       health check reads your real savings rate from here once a month is logged.</p>
+  </div>
+  <div class="month-bar">
+    <button class="ctl quiet" id="mPrev" aria-label="Previous month">&lsaquo;</button>
+    <b id="mLabel">&nbsp;</b>
+    <button class="ctl quiet" id="mNext" aria-label="Next month">&rsaquo;</button>
+    <span class="spacer" style="flex:1"></span>
+    <button class="ctl quiet" id="budgetBtn">Set budgets</button>
+    <button class="ctl quiet" id="txnCsvBtn">Import from CSV</button>
+  </div>
+  <div class="dash-stats" id="moneyStats"></div>
+  <div class="two-up">
+    <div>
+      <div class="sec-head"><h2>Where it went</h2></div>
+      <div class="panel panel-pad" id="moneyCats"></div>
+    </div>
+    <div>
+      <div class="sec-head"><h2>Last six months</h2></div>
+      <div class="panel panel-pad"><div id="moneyChart"></div><div class="legend" id="moneyLegend"></div></div>
+    </div>
+  </div>
+  <section class="sec">
+    <div class="sec-head"><h2>Entries this month</h2></div>
+    <div class="panel" id="txnWrap"></div>
+  </section>
+</section>
+
+<!-- --------------------------------------------------------- health and goals -->
+<section class="shell" id="healthView" hidden aria-labelledby="healthTitle">
+  <div class="sec-head">
+    <h2 id="healthTitle">Financial health check</h2>
+    <button class="ctl" id="profileBtn">Your financial profile</button>
+    <p>Five checks on the basics, scored out of ten. They read your ledger, your logged income and
+       spending, and the profile you fill in. Rules of thumb, not advice.</p>
+  </div>
+  <div id="healthBox"></div>
+  <section class="sec">
+    <div class="sec-head">
+      <h2>Goals</h2>
+      <button class="ctl primary" id="goalAddBtn">New goal</button>
+      <p>What you are saving towards, how far along you are, and what it takes each month to get there on time.</p>
+    </div>
+    <div id="goalBox"></div>
+  </section>
+</section>
+
+<!-- --------------------------------------------------------------- calculators -->
+<section class="shell" id="calcView" hidden aria-labelledby="calcTitle">
+  <div class="sec-head">
+    <h2 id="calcTitle">Calculators</h2>
+    <p>Ten tools to plan and measure your money. Everything is worked out in this browser; nothing
+       you type here is saved or sent anywhere.</p>
+  </div>
+  <div class="calc-layout">
+    <div class="calc-list" id="calcList" role="tablist" aria-label="Calculators"></div>
+    <div class="panel panel-pad calc-pane" id="calcPane"></div>
+  </div>
 </section>
 
 <footer class="foot" id="foot"></footer>
@@ -343,7 +424,98 @@
   </div>
 </div>
 
+<div class="scrim" id="txnModal" role="dialog" aria-modal="true" aria-labelledby="txnTitle">
+  <div class="modal">
+    <h2 id="txnTitle">Add an expense</h2>
+    <p>One entry per payment or receipt. Amounts are always positive; the type says which way it went.</p>
+    <div id="txnForm"></div>
+    <div class="modal-foot">
+      <button class="ctl quiet spacer" id="txnDelete" hidden>Delete entry</button>
+      <button class="ctl" data-close="#txnModal">Cancel</button>
+      <button class="ctl" id="txnSaveNext">Save &amp; add another</button>
+      <button class="ctl primary" id="txnSave">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="budgetModal" role="dialog" aria-modal="true" aria-labelledby="budgetTitle">
+  <div class="modal">
+    <h2 id="budgetTitle">Monthly budgets</h2>
+    <p>A ceiling for each kind of spending. Leave a box empty for no budget.</p>
+    <div id="budgetForm"></div>
+    <div class="modal-foot">
+      <button class="ctl" data-close="#budgetModal">Cancel</button>
+      <button class="ctl primary" id="budgetSave">Save budgets</button>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="profileModal" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
+  <div class="modal">
+    <h2 id="profileTitle">Your financial profile</h2>
+    <p>The health check uses these until you have logged a full month of income and spending.</p>
+    <div id="profileForm"></div>
+    <div class="modal-foot">
+      <button class="ctl" data-close="#profileModal">Cancel</button>
+      <button class="ctl primary" id="profileSave">Save profile</button>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="goalModal" role="dialog" aria-modal="true" aria-labelledby="goalTitle">
+  <div class="modal">
+    <h2 id="goalTitle">New goal</h2>
+    <p>Name it, put a figure and a date on it, and choose what counts towards it.</p>
+    <div id="goalForm"></div>
+    <div class="modal-foot">
+      <button class="ctl quiet spacer" id="goalDelete" hidden>Remove goal</button>
+      <button class="ctl" data-close="#goalModal">Cancel</button>
+      <button class="ctl primary" id="goalSave">Save goal</button>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="pickModal" role="dialog" aria-modal="true" aria-labelledby="pickTitle">
+  <div class="modal modal-wide">
+    <h2 id="pickTitle">Add to your ledger</h2>
+    <p id="pickBlurb">Pick what it is, and the form asks only for what that kind of thing needs.</p>
+    <div id="pickForm"></div>
+    <div class="modal-foot">
+      <button class="ctl quiet spacer" id="pickImport">Import a file instead</button>
+      <button class="ctl" data-close="#pickModal">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="brokerModal" role="dialog" aria-modal="true" aria-labelledby="brokerTitle">
+  <div class="modal modal-wide">
+    <h2 id="brokerTitle">Sync holdings from your broker</h2>
+    <p>Download your holdings from the broker as CSV or Excel and drop the file here. Thodar updates that
+       account to match the file exactly: new stocks are added, changed quantities are updated, sold ones
+       are removed, and nothing is ever added twice.</p>
+    <div id="brokerForm"></div>
+    <div class="modal-foot">
+      <button class="ctl" data-close="#brokerModal">Cancel</button>
+      <button class="ctl primary" id="brokerGo" disabled>Apply changes</button>
+    </div>
+  </div>
+</div>
+
+<div class="scrim" id="csvModal" role="dialog" aria-modal="true" aria-labelledby="csvTitle">
+  <div class="modal">
+    <h2 id="csvTitle">Import from a CSV file</h2>
+    <p>Bulk-add what you own, or a month of income and spending, from a spreadsheet saved as CSV.</p>
+    <div id="csvForm"></div>
+    <div class="modal-foot">
+      <button class="ctl quiet spacer" id="csvTemplate">Download a template</button>
+      <button class="ctl" data-close="#csvModal">Cancel</button>
+      <button class="ctl primary" id="csvGo" disabled>Import</button>
+    </div>
+  </div>
+</div>
+
 <script src="firebase-config.js"></script>
 <script src="app.js"></script>
+<script src="features.js"></script>
 </body>
 </html>

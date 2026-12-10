@@ -5,7 +5,7 @@ double-click.
 
 The multi-file version is the one that gets deployed. This build exists so
 there is never a second copy of the logic to keep in step - run it again
-after editing app.js, app.css, index.html or config.json.
+after editing app.js, features.js, app.css, index.html or config.json.
 
     python3 build-standalone.py
 """
@@ -17,6 +17,7 @@ read = lambda n: (here / n).read_text(encoding='utf-8')
 html = read('index.html')
 css  = read('app.css')
 js   = read('app.js')
+feat = read('features.js')
 seed = json.loads(read('config.json'))
 
 # A literal </script> anywhere in the inlined JS or in the seed JSON would end
@@ -56,6 +57,10 @@ inline = (
 )
 html = html.replace('<script src="firebase-config.js"></script>\n<script src="app.js"></script>', inline)
 assert 'src="app.js"' not in html, 'app.js tag survived - check the tag order in index.html'
+
+# 2b. money, health, goals, calculators and CSV import - after app.js, which it builds on
+assert '<script src="features.js"></script>' in html, 'features script tag not found'
+html = html.replace('<script src="features.js"></script>', '<script>\n' + safe(feat.strip()) + '\n</script>')
 
 # 3. say in the title bar which build this is
 html = html.replace('<title>Thodar', '<title>Thodar (single file)', 1)

@@ -51,6 +51,37 @@ reported underneath, not celebrated.
   never as a forecast.
 - **Nudges that do not nag.** When prices are below your average cost, the app talks
   about what this month's money buys — not about your loss.
+- **Money in and out.** An optional income and expense log by category, month by month,
+  with a budget per category, six months of income against spending, and what you
+  invested that month pulled from the investment list.
+- **A health check.** Emergency-fund runway, savings rate, term and health cover, and
+  debt load, each scored out of ten, plus roughly how many years until 25 years of
+  spending is covered. It reads your logged months, or a short profile until there are any.
+- **Goals.** A target, a date and what counts towards it — net worth, one asset class,
+  or an amount you enter — with the monthly sum it takes to get there on time.
+- **Ten calculators.** XIRR, SIP with step-up, lumpsum, CAGR, EMI with a year-by-year
+  schedule, inflation, future cost, retirement, SWP with rising withdrawals, and FD.
+  Worked out in the browser, never saved.
+- **Deposits that value themselves.** Give a fixed deposit its principal, rate,
+  compounding and dates, and its value accrues every day until maturity.
+- **Add anything, the right way.** One picker with every kind of asset an Indian investor
+  holds — stocks, ETFs, mutual funds, FD, RD, PPF, EPF, NPS, SSY, bonds, property, REITs,
+  gold, crypto, savings — and every kind of loan. Each type opens the form that fits it:
+  units and NAV for a fund, rate and dates for a deposit, EMI and rate for a loan (the
+  outstanding then falls by itself every month).
+- **Sync from any broker.** Drop in the holdings download (CSV or Excel) from Zerodha,
+  Groww, Upstox, Angel One, ICICI Direct, HDFC Securities, Kotak, Dhan and the rest. The
+  account is made to match the file: new positions added, changed quantities updated,
+  sold ones removed. Securities are matched on ISIN, then ticker, then name, and the
+  preview shows every change before anything is applied — re-syncing the same file
+  changes nothing, so nothing is ever entered twice. The same stock at two brokers stays
+  one row per account. Mutual funds are priced from AMFI's daily NAV, and stocks that
+  arrive with only an ISIN have their NSE ticker looked up.
+- **CSV import.** Bulk-add holdings, assets, debts and metal (a Zerodha holdings export
+  works as it is), or a bank statement of income and spending, with duplicates skipped.
+
+All of this lives in `features.js`, loaded after `app.js`, and is saved in the same
+ledger document — locally, or in Firestore when you sign in.
 
 ---
 

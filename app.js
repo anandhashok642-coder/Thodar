@@ -122,7 +122,10 @@ let state = {
   manualAssets: [],
   liabilities: [],
   contributions: [],
-  snapshots: []
+  snapshots: [],
+  /* Money in and out, and what you are saving towards. */
+  transactions: [],
+  goals: []
 };
 
 let prices = {};        /* symbol -> { price, currency, time, exchange, delay } */
@@ -394,6 +397,8 @@ function mergeState(incoming) {
     liabilities:   (s.liabilities   || []).map(normSimple),
     contributions: (s.contributions || []).map(normContribution),
     snapshots:     (s.snapshots     || []).slice(),
+    transactions:  (s.transactions  || []).map(normTxn),
+    goals:         (s.goals         || []).map(normGoal),
     /* Illustrative spot, carried the same way a holding carries samplePrice:
        part of the seed, kept so the board is not blank, never called a quote. */
     sampleSpot:    Object.assign({}, state.sampleSpot, s.sampleSpot || {})
@@ -408,7 +413,43 @@ function mergeState(incoming) {
   if (!out.settings.manualMetalRates || typeof out.settings.manualMetalRates !== 'object') {
     out.settings.manualMetalRates = {};
   }
+  /* Budgets per spending category, and the financial profile the health
+     check falls back on before there is a month of spending logged. */
+  if (!out.settings.budgets || typeof out.settings.budgets !== 'object') out.settings.budgets = {};
+  out.settings.profile = Object.assign({}, DEFAULT_PROFILE, state.settings.profile || {},
+    (s.settings && s.settings.profile) || {});
   return out;
+}
+
+const DEFAULT_PROFILE = {
+  currency: 'INR', monthlyIncome: 0, monthlyExpense: 0, dependents: 0,
+  termCover: 0, healthCover: 0, inflation: 6
+};
+
+function normTxn(t) {
+  return {
+    id: t.id || uid(),
+    type: t.type === 'income' ? 'income' : 'expense',
+    date: (t.date || todayISO()).slice(0, 10),
+    amount: Math.abs(Number(t.amount) || 0),
+    currency: t.currency || 'INR',
+    category: t.category || 'Other',
+    note: t.note || ''
+  };
+}
+function normGoal(g) {
+  return {
+    id: g.id || uid(),
+    name: g.name || 'Goal',
+    icon: g.icon || '🎯',
+    target: Number(g.target) || 0,
+    currency: g.currency || 'INR',
+    date: (g.date || '').slice(0, 10),
+    trackBy: g.trackBy || 'networth',
+    saved: Number(g.saved) || 0,
+    inflate: !!g.inflate,
+    created: (g.created || todayISO()).slice(0, 10)
+  };
 }
 function normHolding(h) {
   return {
@@ -424,7 +465,17 @@ function normHolding(h) {
     /* Only ever present on seeded demo rows. Used when no quote has arrived,
        and always labelled in the table as a sample rather than a real price. */
     samplePrice: h.samplePrice === undefined || h.samplePrice === null ? null : Number(h.samplePrice),
-    note: h.note || ''
+    note: h.note || '',
+    /* What kind of holding it is, the security's ISIN, and the broker
+       account it sits in. The account is what a broker sync matches on, so
+       one stock held at two brokers stays two rows and never doubles. */
+    type: h.type || '',
+    isin: String(h.isin || '').trim().toUpperCase(),
+    account: h.account || '',
+    /* The price printed in the last broker file, used only when neither the
+       feed nor the NAV table has answered - better than falling back to cost. */
+    filePrice: h.filePrice === undefined || h.filePrice === null || h.filePrice === '' ? null : Number(h.filePrice),
+    filePriceDate: h.filePriceDate || ''
   };
 }
 function normMetal(m) {
@@ -446,8 +497,106 @@ function normSimple(a) {
     assetClass: a.assetClass || 'Other',
     value: Number(a.value) || 0,
     currency: a.currency || 'INR',
-    note: a.note || ''
+    note: a.note || '',
+    /* A fixed deposit can carry its terms, so its value keeps itself current. */
+    fd: normFd(a.fd),
+    type: a.type || '',
+    /* Money put in, for anything entered by hand (EPF, PPF, property ...),
+       so a gain can be shown against it. Optional. */
+    invested: a.invested === undefined || a.invested === null || a.invested === '' ? null : Number(a.invested),
+    /* A loan can carry its terms, so the amount outstanding falls by itself
+       with every EMI. */
+    loan: normLoan(a.loan)
   };
+}
+function normLoan(l) {
+  if (!l || typeof l !== 'object' || !(Number(l.principal) > 0)) return null;
+  return {
+    principal: Number(l.principal) || 0, rate: Number(l.rate) || 0, emi: Number(l.emi) || 0,
+    start: l.start ? String(l.start).slice(0, 10) : '', firstEmi: l.firstEmi ? String(l.firstEmi).slice(0, 10) : '',
+    auto: l.auto !== false
+  };
+}
+
+/** Outstanding on a loan today: the principal grown at the loan rate, less
+    every EMI paid so far. EMIs start a month after the loan unless a first
+    EMI date is given. */
+function loanOutstanding(l, onISO) {
+  if (!l || !(l.principal > 0) || !(l.emi > 0) || !l.start) return null;
+  const on = new Date(onISO || todayISO());
+  const first = l.firstEmi ? new Date(l.firstEmi) : (() => { const d = new Date(l.start); d.setMonth(d.getMonth() + 1); return d; })();
+  let k = 0;
+  if (on >= first) {
+    k = (on.getFullYear() - first.getFullYear()) * 12 + (on.getMonth() - first.getMonth()) + 1;
+    if (on.getDate() < first.getDate()) k -= 1;
+  }
+  const r = l.rate / 1200;
+  const bal = r ? l.principal * Math.pow(1 + r, k) - l.emi * (Math.pow(1 + r, k) - 1) / r
+                : l.principal - l.emi * k;
+  return Math.max(0, bal);
+}
+/** What a debt stands at today. */
+function debtValue(a) {
+  const l = a && a.loan;
+  if (l && l.auto) { const v = loanOutstanding(l); if (v !== null) return v; }
+  return Number(a && a.value) || 0;
+}
+function normFd(f) {
+  if (!f || typeof f !== 'object') return null;
+  const comp = Number(f.compounding);
+  return {
+    kind: f.kind === 'rd' ? 'rd' : 'fd',
+    principal: Number(f.principal) || 0,
+    rate: Number(f.rate) || 0,
+    compounding: [0, 1, 2, 4, 12].indexOf(comp) > -1 ? comp : 4,
+    start: f.start ? String(f.start).slice(0, 10) : '',
+    maturity: f.maturity ? String(f.maturity).slice(0, 10) : '',
+    auto: f.auto !== false
+  };
+}
+
+/** Value of a deposit on a date: compound at the stated frequency, or simple
+    when compounding is 0. Accrual stops at maturity. */
+function fdValueOn(principal, ratePct, compounding, startISO, onISO, maturityISO) {
+  const P = Number(principal) || 0, r = (Number(ratePct) || 0) / 100;
+  if (!P || !startISO) return P;
+  let end = onISO || todayISO();
+  if (maturityISO && end > maturityISO) end = maturityISO;
+  const days = (Date.parse(end) - Date.parse(startISO)) / 86400000;
+  if (!(days > 0)) return P;
+  const t = days / 365;
+  const n = Number(compounding) || 0;
+  return n ? P * Math.pow(1 + r / n, n * t) : P * (1 + r * t);
+}
+
+/** What a hand-entered asset is worth today. A deposit with its terms filled
+    in and auto-update on is worked out from them; anything else is the figure
+    you typed. */
+/** A recurring deposit: one instalment a month from the start date, each
+    compounding from the day it went in, until maturity. */
+function rdValueOn(installment, ratePct, compounding, startISO, onISO, maturityISO) {
+  if (!(installment > 0) || !startISO) return 0;
+  let end = onISO || todayISO();
+  if (maturityISO && end > maturityISO) end = maturityISO;
+  let total = 0;
+  for (let k = 0; k < 1200; k++) {
+    const d = new Date(startISO); d.setMonth(d.getMonth() + k);
+    const iso = d.toISOString().slice(0, 10);
+    if (iso > end || (maturityISO && iso >= maturityISO)) break;
+    total += fdValueOn(installment, ratePct, compounding, iso, end, maturityISO);
+  }
+  return total;
+}
+
+function assetValue(a) {
+  const f = a && a.fd;
+  if (f && f.kind === 'rd' && f.auto && f.principal > 0 && f.rate > 0 && f.start) {
+    return rdValueOn(f.principal, f.rate, f.compounding, f.start, todayISO(), f.maturity);
+  }
+  if (f && f.auto && f.principal > 0 && f.rate > 0 && f.start) {
+    return fdValueOn(f.principal, f.rate, f.compounding, f.start, todayISO(), f.maturity);
+  }
+  return Number(a && a.value) || 0;
 }
 function normContribution(c) {
   return {
@@ -554,8 +703,10 @@ async function refreshPrices(showToast) {
 
   setFeed('working', 'Fetching');
 
-  /* Metal spot runs alongside the equity quotes, not after them. */
-  const metalJob = refreshMetals();
+  /* Metal spot runs alongside the equity quotes, not after them - and so do
+     mutual fund NAVs and any ISIN still waiting for its ticker. */
+  const metalJob = Promise.all([refreshMetals(),
+    typeof refreshNavs === 'function' ? refreshNavs().catch(() => 0) : 0]);
 
   if (!symbols.length) {
     await metalJob;
@@ -624,6 +775,13 @@ function priceFor(h) {
       currency: q.currency || h.currency,
       source: 'feed', time: q.time, exchange: q.exchange, delay: q.delay
     };
+  }
+  /* A mutual fund (or anything with an ISIN) priced from the AMFI NAV table. */
+  const nav = (typeof navFor === 'function') ? navFor(h) : null;
+  if (nav) return { price: nav.nav, currency: 'INR', source: 'nav', time: nav.time, navDate: nav.date };
+  /* The price printed in the broker file you last synced. */
+  if (h.filePrice !== null && h.filePrice > 0) {
+    return { price: h.filePrice, currency: h.currency, source: 'file', time: null, fileDate: h.filePriceDate };
   }
   /* A seeded demo row carries a sample price so the dashboard is explorable
      before any feed connects. It is labelled as a sample, never as a quote. */
@@ -710,8 +868,8 @@ function compute() {
   const marketCost  = rows.reduce((a, r) => a + r.cost, 0);
   const dayMove     = rows.reduce((a, r) => a + (r.dayMove || 0), 0);
 
-  const manualTotal = state.manualAssets.reduce((a, m) => a + toDisplay(m.value, m.currency), 0);
-  const debts       = state.liabilities.reduce((a, l) => a + toDisplay(l.value, l.currency), 0);
+  const manualTotal = state.manualAssets.reduce((a, m) => a + toDisplay(assetValue(m), m.currency), 0);
+  const debts       = state.liabilities.reduce((a, l) => a + toDisplay(debtValue(l), l.currency), 0);
 
   const metalRows  = state.metals.map(computeMetal);
   const metalTotal = metalRows.reduce((a, r) => a + r.value, 0);
@@ -735,7 +893,7 @@ function compute() {
   const byClass = {};
   const add = (cls, v) => { byClass[cls] = (byClass[cls] || 0) + v; };
   rows.forEach(r => add(r.holding.assetClass || 'Other', r.value));
-  state.manualAssets.forEach(m => add(m.assetClass || 'Other', toDisplay(m.value, m.currency)));
+  state.manualAssets.forEach(m => add(m.assetClass || 'Other', toDisplay(assetValue(m), m.currency)));
   /* Physical metal lands in the same slice as a gold ETF, which is right: it is
      the same exposure however you hold it. */
   metalRows.forEach(r => add(METAL_LABEL[r.metal], r.value));
@@ -751,7 +909,7 @@ function compute() {
     const c = (r.price.currency || r.holding.currency);
     byCcy[c] = (byCcy[c] || 0) + r.value;
   });
-  state.manualAssets.forEach(m => { byCcy[m.currency] = (byCcy[m.currency] || 0) + toDisplay(m.value, m.currency); });
+  state.manualAssets.forEach(m => { byCcy[m.currency] = (byCcy[m.currency] || 0) + toDisplay(assetValue(m), m.currency); });
   /* Same rule as everything else here: attribute to the currency the price was
      quoted in. Spot bullion is quoted in dollars. */
   metalRows.forEach(r => {
@@ -1033,6 +1191,11 @@ function render() {
   renderContributions(c);
   renderFooter(c);
   renderDashboard(c);
+  /* Money, health, goals and calculators live in features.js. Fenced, so a
+     problem there can never stop the ledger drawing. */
+  if (typeof renderExtras === 'function') {
+    try { renderExtras(c); } catch (e) { console.error('Extras:', e); }
+  }
   wireChartHover(document);
 }
 
@@ -1263,13 +1426,18 @@ function bookPanel(bk, c) {
         ? '<span class="chip stale">Sample price</span>'
         : p.source === 'cost'
           ? '<span class="chip stale">No quote</span>'
-          : (p.delay ? '<span class="chip">' + p.delay + 'm delayed</span>' : '');
+          : p.source === 'nav'
+            ? '<span class="chip">NAV ' + esc(p.navDate || '') + '</span>'
+            : p.source === 'file'
+              ? '<span class="chip stale">Price from broker file' + (p.fileDate ? ' ' + esc(p.fileDate) : '') + '</span>'
+              : (p.delay ? '<span class="chip">' + p.delay + 'm delayed</span>' : '');
     return `<tr>
       <td>
-        <div class="sym">${esc(h.symbol)}</div>
-        <div class="sym-name">${esc(h.name)}${h.note ? ' · ' + esc(h.note) : ''}</div>
+        <div class="sym">${esc(h.symbol || h.name)}</div>
+        <div class="sym-name">${h.symbol && h.name && h.name !== h.symbol ? esc(h.name) : esc(h.isin || h.type || '')}${h.note ? ' · ' + esc(h.note) : ''}</div>
         <div style="margin-top:5px;display:flex;gap:6px;flex-wrap:wrap">
-          <span class="chip"><i style="background:${classColour(h.assetClass, c)}"></i>${esc(h.assetClass)}</span>
+          <span class="chip"><i style="background:${classColour(h.assetClass, c)}"></i>${esc(h.type || h.assetClass)}</span>
+          ${h.account ? '<span class="chip acct">' + esc(h.account) + '</span>' : ''}
           ${srcChip}
         </div>
       </td>
@@ -1285,7 +1453,7 @@ function bookPanel(bk, c) {
             <div class="sym-name ${rowUp ? 'up' : 'down'}">${esc(pct(r.gainBookPct))}</div></span>
         </div>
       </td>
-      <td><button class="ctl quiet" data-edit-holding="${h.id}" aria-label="Edit ${esc(h.symbol)}">Edit</button></td>
+      <td><button class="ctl quiet" data-edit-holding="${h.id}" aria-label="Edit ${esc(h.symbol || h.name)}">Edit</button></td>
     </tr>`;
   }).join('');
 
@@ -1656,45 +1824,73 @@ function classOptions(sel) {
     `<option value="${esc(k)}"${k === sel ? ' selected' : ''}>${esc(k)}</option>`).join('');
 }
 
-function openHolding(id) {
+/** Add or edit a market-priced holding. `preset` comes from the type picker:
+    { type, cls, ccy, mf (units and NAV wording), symPh, namePh }. */
+function openHolding(id, preset) {
   const h = id ? state.holdings.find(x => x.id === id) : null;
-  $('#holdingTitle').textContent = h ? 'Edit holding' : 'Add a holding';
+  const pr = preset || {};
+  const type = h ? h.type : (pr.type || '');
+  const mf = h ? (/fund|mf/i.test(h.type) || (!h.symbol && /^INF/.test(h.isin))) : !!pr.mf;
+  const accounts = Array.from(new Set(state.holdings.map(x => x.account).filter(Boolean))).sort();
+  $('#holdingTitle').textContent = h ? 'Edit ' + (type || 'holding') : 'Add ' + (type || 'a holding');
   $('#holdingForm').innerHTML = `
     <div class="field-row">
-      <div class="field"><label for="hSym">Symbol</label>
-        <input id="hSym" value="${esc(h ? h.symbol : '')}" placeholder="RELIANCE.NS" autocomplete="off">
-        <div class="hint">NSE ends in <b>.NS</b>, BSE in <b>.BO</b>. US symbols have no suffix. London is <b>.L</b>.</div></div>
-      <div class="field"><label for="hName">Name</label>
-        <input id="hName" value="${esc(h ? h.name : '')}" placeholder="Reliance Industries"></div>
+      <div class="field"><label for="hSym">${mf ? 'Symbol (optional)' : 'Symbol'}</label>
+        <input id="hSym" value="${esc(h ? h.symbol : '')}" placeholder="${esc(pr.symPh || (mf ? 'Leave empty for most funds' : 'RELIANCE.NS'))}" autocomplete="off">
+        <div class="hint">${mf ? 'Funds are priced by their <b>ISIN</b> from the AMFI NAV table. A symbol is only needed for an ETF.'
+          : 'NSE ends in <b>.NS</b>, BSE in <b>.BO</b>. US symbols have no suffix. Crypto is like <b>BTC-USD</b>.'}</div></div>
+      <div class="field"><label for="hName">${mf ? 'Scheme name' : 'Name'}</label>
+        <input id="hName" value="${esc(h ? h.name : '')}" placeholder="${esc(pr.namePh || (mf ? 'Parag Parikh Flexi Cap - Direct Growth' : 'Reliance Industries'))}"></div>
     </div>
     <div class="field-row">
-      <div class="field"><label for="hQty">Quantity</label>
-        <input id="hQty" type="number" step="any" value="${h ? h.quantity : ''}" placeholder="40"></div>
-      <div class="field"><label for="hCost">Average cost per unit</label>
-        <input id="hCost" type="number" step="any" value="${h ? h.avgCost : ''}" placeholder="2380"></div>
+      <div class="field"><label for="hQty">${mf ? 'Units held' : 'Quantity'}</label>
+        <input id="hQty" type="number" step="any" value="${h ? h.quantity : ''}" placeholder="${mf ? '1250.375' : '40'}"></div>
+      <div class="field"><label for="hCost">${mf ? 'Average NAV you paid' : 'Average cost per unit'}</label>
+        <input id="hCost" type="number" step="any" value="${h ? h.avgCost : ''}" placeholder="${mf ? '62.40' : '2380'}"></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label for="hIsin">ISIN${mf ? '' : ' (optional)'}</label>
+        <input id="hIsin" value="${esc(h ? h.isin : '')}" placeholder="${mf ? 'INF879O01027' : 'INE002A01018'}" autocomplete="off" style="text-transform:uppercase">
+        <div class="hint">On every statement. A broker sync matches on it, so the same stock is never added twice.</div></div>
+      <div class="field"><label for="hAcct">Broker account (optional)</label>
+        <input id="hAcct" list="hAcctList" value="${esc(h ? h.account : (pr.account || ''))}" placeholder="Zerodha">
+        <datalist id="hAcctList">${accounts.concat(BROKER_NAMES.filter(b => accounts.indexOf(b) < 0)).map(a => `<option value="${esc(a)}">`).join('')}</datalist></div>
     </div>
     <div class="field-row">
       <div class="field"><label for="hCcy">Currency it trades in</label>
-        <div class="ctl-wrap" style="width:100%"><select id="hCcy" style="width:100%">${ccyOptions(h ? h.currency : 'INR')}</select></div></div>
+        <div class="ctl-wrap" style="width:100%"><select id="hCcy" style="width:100%">${ccyOptions(h ? h.currency : (pr.ccy || 'INR'))}</select></div></div>
       <div class="field"><label for="hClass">Asset class</label>
-        <div class="ctl-wrap" style="width:100%"><select id="hClass" style="width:100%">${classOptions(h ? h.assetClass : 'Indian equity')}</select></div></div>
+        <div class="ctl-wrap" style="width:100%"><select id="hClass" style="width:100%">${classOptions(h ? h.assetClass : (pr.cls || 'Indian equity'))}</select></div></div>
     </div>
-    <div class="field"><label for="hManual">Price set by hand (optional)</label>
+    <div class="field"><label for="hManual">${mf ? 'NAV set by hand (optional)' : 'Price set by hand (optional)'}</label>
       <input id="hManual" type="number" step="any" value="${h && h.manualPrice !== null ? h.manualPrice : ''}" placeholder="Leave empty to use the live feed">
-      <div class="hint">Fill this in for anything the feed cannot price — an unlisted fund, a scheme with no symbol, or a quote you do not trust.</div></div>
+      <div class="hint">Fill this in for anything the feed cannot price — an unlisted fund, a scheme with no ISIN, or a quote you do not trust.</div></div>
     <div class="field"><label for="hNote">Note (optional)</label>
       <input id="hNote" value="${esc(h ? h.note : '')}" placeholder="Why you hold it"></div>`;
 
   $('#holdingDelete').hidden = !h;
+  delete $('#holdingSave').dataset.confirmTwin;
   $('#holdingSave').onclick = () => {
-    const rec = normHolding({
+    const rec = normHolding(Object.assign({}, h || {}, {
       id: h ? h.id : null,
       symbol: $('#hSym').value, name: $('#hName').value,
       quantity: $('#hQty').value, avgCost: $('#hCost').value,
       currency: $('#hCcy').value, assetClass: $('#hClass').value,
-      manualPrice: $('#hManual').value, note: $('#hNote').value
-    });
+      manualPrice: $('#hManual').value, note: $('#hNote').value,
+      isin: $('#hIsin').value, account: $('#hAcct').value.trim(), type
+    }));
     if (!rec.symbol && !rec.name) { toast('A symbol or a name is needed.'); return; }
+    /* Same security in the same account is the same holding: say so instead
+       of quietly keeping two rows that double the value. */
+    const twin = typeof findSameHolding === 'function'
+      ? findSameHolding(rec, state.holdings.filter(x => x.id !== rec.id && (x.account || '') === (rec.account || ''))) : null;
+    if (twin && !$('#holdingSave').dataset.confirmTwin) {
+      $('#holdingSave').dataset.confirmTwin = '1';
+      toast((twin.symbol || twin.name) + ' is already in ' + (rec.account || 'the ledger') +
+        '. Press Save again to keep both, or Cancel and edit the one you have.');
+      return;
+    }
+    delete $('#holdingSave').dataset.confirmTwin;
     if (h) state.holdings[state.holdings.findIndex(x => x.id === h.id)] = rec;
     else state.holdings.push(rec);
     save(true); closeModal('#holdingModal'); render(); refreshPrices();
@@ -1757,47 +1953,197 @@ function openContribution(id, presetMonth) {
   openModal('#contribModal');
 }
 
-function openAsset(id, kind) {
+/** Add or edit something entered by hand, or something owed. `preset` comes
+    from the type picker: { type, cls, form ('plain' | 'fd' | 'rd' | 'loan'),
+    namePh, investedLabel }. */
+function openAsset(id, kind, preset) {
   const isDebt = kind === 'debt';
   const pool = isDebt ? state.liabilities : state.manualAssets;
   const a = id ? pool.find(x => x.id === id) : null;
-  $('#assetTitle').textContent = a ? (isDebt ? 'Edit what you owe' : 'Edit asset')
-                                   : (isDebt ? 'Add something you owe' : 'Add an asset');
+  const pr = preset || {};
+  const type = a ? a.type : (pr.type || '');
+  const form = a ? (a.fd ? a.fd.kind : (isDebt ? 'loan' : 'plain')) : (pr.form || (isDebt ? 'loan' : 'plain'));
+  $('#assetTitle').textContent = a ? 'Edit ' + (type || (isDebt ? 'what you owe' : 'asset'))
+                                   : (type ? 'Add ' + type : (isDebt ? 'Add something you owe' : 'Add an asset'));
   $('#assetBlurb').textContent = isDebt
     ? 'Loans and balances owed. These are subtracted from your net worth.'
-    : 'Anything the price feed cannot reach — EPF, PPF, NPS, a fixed deposit, physical gold, property, cash.';
+    : (form === 'fd' || form === 'rd')
+      ? 'Give the deposit its terms and its value keeps itself current every day.'
+      : 'Anything the price feed cannot reach — EPF, PPF, NPS, property, cash, a savings account.';
+  const showInvested = !isDebt && form === 'plain';
   $('#assetForm').innerHTML = `
     <div class="field"><label for="aName">Name</label>
-      <input id="aName" value="${esc(a ? a.name : '')}" placeholder="${isDebt ? 'Home loan' : 'EPF balance'}"></div>
+      <input id="aName" value="${esc(a ? a.name : '')}" placeholder="${esc(pr.namePh || (isDebt ? 'Home loan' : 'EPF balance'))}"></div>
     <div class="field-row">
       <div class="field"><label for="aVal">${isDebt ? 'Amount outstanding' : 'Current value'}</label>
-        <input id="aVal" type="number" step="any" value="${a ? a.value : ''}"></div>
+        <input id="aVal" type="number" step="any" value="${a ? (isDebt ? Math.round(debtValue(a)) : a.value) : ''}"></div>
       <div class="field"><label for="aCcy">Currency</label>
         <div class="ctl-wrap" style="width:100%"><select id="aCcy" style="width:100%">${ccyOptions(a ? a.currency : state.settings.displayCurrency)}</select></div></div>
     </div>
+    ${showInvested ? `<div class="field"><label for="aInv">${esc(pr.investedLabel || 'Amount put in (optional)')}</label>
+      <input id="aInv" type="number" step="any" min="0" value="${a && a.invested !== null ? a.invested : ''}">
+      <div class="hint">Lets the ledger show your gain against what you contributed.</div></div>` : ''}
     ${isDebt ? '' : `<div class="field"><label for="aClass">Asset class</label>
-      <div class="ctl-wrap" style="width:100%"><select id="aClass" style="width:100%">${classOptions(a ? a.assetClass : 'Fixed income')}</select></div></div>`}
+      <div class="ctl-wrap" style="width:100%"><select id="aClass" style="width:100%">${classOptions(a ? a.assetClass : (pr.cls || 'Fixed income'))}</select></div></div>`}
+    ${isDebt ? loanFields(a && a.loan, form === 'loan' && !/credit card|friends|family|other/i.test(type)) : ''}
+    ${!isDebt && (form === 'fd' || form === 'rd' || (a && a.fd)) ? fdFields(a && a.fd, form === 'rd' ? 'rd' : 'fd') : ''}
+    ${!isDebt && form === 'plain' ? fdFields(null, 'fd', true) : ''}
     <div class="field"><label for="aNote">Note (optional)</label>
       <input id="aNote" value="${esc(a ? a.note : '')}" placeholder="Where the figure came from"></div>`;
 
+  if (!isDebt) wireFdFields(); else wireLoanFields();
+
   $('#assetDelete').hidden = !a;
   $('#assetSave').onclick = () => {
+    const fd = isDebt ? null : readFdFields();
+    const loan = isDebt ? readLoanFields() : null;
+    let value = $('#aVal').value;
+    if (fd && fd.auto && fd.principal > 0 && fd.rate > 0 && fd.start) {
+      value = fd.kind === 'rd' ? rdValueOn(fd.principal, fd.rate, fd.compounding, fd.start, todayISO(), fd.maturity)
+                               : fdValueOn(fd.principal, fd.rate, fd.compounding, fd.start, todayISO(), fd.maturity);
+    }
+    if (loan && loan.auto) { const o = loanOutstanding(loan); if (o !== null) value = o; }
     const rec = normSimple({
-      id: a ? a.id : null, name: $('#aName').value, value: $('#aVal').value,
+      id: a ? a.id : null, name: $('#aName').value.trim(), value,
       currency: $('#aCcy').value, note: $('#aNote').value,
-      assetClass: isDebt ? 'Debt' : $('#aClass').value
+      assetClass: isDebt ? 'Debt' : $('#aClass').value,
+      fd, loan, type,
+      invested: $('#aInv') ? $('#aInv').value : (a ? a.invested : null)
     });
     if (!rec.name) { toast('A name is needed.'); return; }
     const target = isDebt ? state.liabilities : state.manualAssets;
+    /* the same name twice is almost always the same thing entered twice */
+    const twin = target.find(x => x.id !== rec.id && x.name.trim().toLowerCase() === rec.name.toLowerCase());
+    if (twin && !a && !$('#assetSave').dataset.confirmTwin) {
+      $('#assetSave').dataset.confirmTwin = '1';
+      toast('"' + twin.name + '" is already in the ledger. Press Save again to add a second one, or Cancel and edit the first.');
+      return;
+    }
+    delete $('#assetSave').dataset.confirmTwin;
     if (a) target[target.findIndex(x => x.id === a.id)] = rec; else target.push(rec);
-    save(true); closeModal('#assetModal'); render();
+    save(true); closeModal('#assetModal'); render(); renderOther();
+    toast(a ? 'Updated.' : 'Added ' + rec.name + '.');
   };
+  delete $('#assetSave').dataset.confirmTwin;
   $('#assetDelete').onclick = () => {
     if (isDebt) state.liabilities = state.liabilities.filter(x => x.id !== a.id);
     else state.manualAssets = state.manualAssets.filter(x => x.id !== a.id);
-    save(true); closeModal('#assetModal'); render(); toast('Removed.');
+    save(true); closeModal('#assetModal'); render(); renderOther(); toast('Removed.');
   };
   openModal('#assetModal');
+}
+
+/* ------------------------------------------ a deposit that values itself */
+
+const COMPOUNDING = [[12, 'Monthly'], [4, 'Quarterly'], [2, 'Half-yearly'], [1, 'Yearly'], [0, 'Simple interest']];
+
+function fdFields(f, kind, collapsed) {
+  const rd = (f ? f.kind : kind) === 'rd';
+  const on = !collapsed;
+  const comp = f ? f.compounding : 4;
+  return `<details class="fd-box" id="fdBox" data-kind="${rd ? 'rd' : 'fd'}"${on ? ' open' : ''}>
+      <summary>${collapsed ? 'This is a fixed deposit &mdash; keep its value updated from the rate'
+        : rd ? 'Recurring deposit terms' : 'Deposit terms'}</summary>
+      <div class="field-row" style="margin-top:12px">
+        <div class="field"><label for="fdP">${rd ? 'Monthly instalment' : 'Principal deposited'}</label>
+          <input id="fdP" type="number" step="any" value="${f && f.principal ? f.principal : ''}" placeholder="${rd ? '5000' : '200000'}"></div>
+        <div class="field"><label for="fdR">Interest rate, % a year</label>
+          <input id="fdR" type="number" step="any" value="${f && f.rate ? f.rate : ''}" placeholder="7.1"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label for="fdS">${rd ? 'First instalment on' : 'Deposited on'}</label>
+          <input id="fdS" type="date" value="${esc(f ? f.start : '')}"></div>
+        <div class="field"><label for="fdM">Matures on${rd ? '' : ' (optional)'}</label>
+          <input id="fdM" type="date" value="${esc(f ? f.maturity : '')}"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label for="fdC">Compounding</label>
+          <div class="ctl-wrap" style="width:100%"><select id="fdC" style="width:100%">${
+            COMPOUNDING.map(([n, l]) => `<option value="${n}"${n === comp ? ' selected' : ''}>${l}</option>`).join('')}</select></div></div>
+        <div class="field"><label class="check"><input id="fdA" type="checkbox"${!f || f.auto ? ' checked' : ''}>
+          Update the value every day</label>
+          <div class="hint" id="fdPrev"></div></div>
+      </div>
+    </details>`;
+}
+function readFdFields() {
+  const box = $('#fdBox');
+  if (!box) return null;
+  const P = Number($('#fdP').value);
+  if (!(P > 0)) return null;
+  return normFd({ kind: box.dataset.kind, principal: P, rate: $('#fdR').value, compounding: $('#fdC').value,
+                  start: $('#fdS').value, maturity: $('#fdM').value, auto: $('#fdA').checked });
+}
+function wireFdFields() {
+  const box = $('#fdBox');
+  if (!box) return;
+  const upd = () => {
+    const f = readFdFields(), prev = $('#fdPrev');
+    if (!f || !(f.rate > 0) || !f.start) { prev.textContent = 'Fill in the amount, rate and date to see today’s value.'; return; }
+    const ccy = $('#aCcy').value;
+    const val = d => f.kind === 'rd' ? rdValueOn(f.principal, f.rate, f.compounding, f.start, d, f.maturity)
+                                     : fdValueOn(f.principal, f.rate, f.compounding, f.start, d, f.maturity);
+    const now = val(todayISO());
+    const mat = f.maturity ? val(f.maturity) : null;
+    prev.textContent = 'Worth ' + money(now, ccy) + ' today' + (mat ? ', ' + money(mat, ccy) + ' at maturity' : '') + '.';
+    if (f.auto) $('#aVal').value = Math.round(now);
+  };
+  $$('#fdBox input, #fdBox select, #aCcy').forEach(el => el.addEventListener('input', upd));
+  $$('#fdBox select, #aCcy').forEach(el => el.addEventListener('change', upd));
+  upd();
+}
+
+/* --------------------------------------------- a loan that pays itself down */
+
+function loanFields(l, open) {
+  return `<details class="fd-box" id="loanBox"${open || l ? ' open' : ''}>
+      <summary>Loan terms &mdash; let the amount outstanding fall with every EMI</summary>
+      <div class="field-row" style="margin-top:12px">
+        <div class="field"><label for="lnP">Amount borrowed</label>
+          <input id="lnP" type="number" step="any" min="0" value="${l ? l.principal : ''}" placeholder="3000000"></div>
+        <div class="field"><label for="lnR">Interest rate, % a year</label>
+          <input id="lnR" type="number" step="any" min="0" value="${l ? l.rate : ''}" placeholder="8.5"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label for="lnE">Monthly EMI</label>
+          <input id="lnE" type="number" step="any" min="0" value="${l ? l.emi : ''}" placeholder="26035"></div>
+        <div class="field"><label for="lnS">Loan taken on</label>
+          <input id="lnS" type="date" value="${esc(l ? l.start : '')}"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label for="lnF">First EMI on (optional)</label>
+          <input id="lnF" type="date" value="${esc(l ? l.firstEmi : '')}">
+          <div class="hint">Only if it was more than a month after the loan, so the schedule matches your bank's.</div></div>
+        <div class="field"><label class="check"><input id="lnA" type="checkbox"${!l || l.auto ? ' checked' : ''}>
+          Update the outstanding every month</label>
+          <div class="hint" id="lnPrev"></div></div>
+      </div>
+    </details>`;
+}
+function readLoanFields() {
+  if (!$('#loanBox')) return null;
+  return normLoan({ principal: $('#lnP').value, rate: $('#lnR').value, emi: $('#lnE').value,
+                    start: $('#lnS').value, firstEmi: $('#lnF').value, auto: $('#lnA').checked });
+}
+function wireLoanFields() {
+  if (!$('#loanBox')) return;
+  const upd = () => {
+    const l = readLoanFields(), prev = $('#lnPrev');
+    if (!l || !(l.emi > 0) || !l.start) {
+      const P = Number($('#lnP').value), r = Number($('#lnR').value);
+      prev.textContent = P > 0 && r >= 0 && !(Number($('#lnE').value) > 0)
+        ? 'Put in the EMI from your loan statement.' : 'Fill in amount, rate, EMI and date to work out what is left.';
+      return;
+    }
+    const o = loanOutstanding(l);
+    const r = l.rate / 1200;
+    if (r && l.emi <= l.principal * r) { prev.textContent = 'That EMI does not cover the interest, so the loan would never shrink — check the figures.'; return; }
+    const n = r ? Math.ceil(-Math.log(1 - (o * r) / l.emi) / Math.log(1 + r)) : Math.ceil(o / l.emi);
+    prev.textContent = money(o, $('#aCcy').value) + ' outstanding today' + (o > 0 && isFinite(n) ? ', about ' + n + ' EMIs left.' : '.');
+    if (l.auto) $('#aVal').value = Math.round(o);
+  };
+  $$('#loanBox input, #aCcy').forEach(el => { el.addEventListener('input', upd); el.addEventListener('change', upd); });
+  upd();
 }
 
 function purityOptions(metal, sel) {
@@ -1963,10 +2309,29 @@ function openMetalRate(metal) {
 }
 
 function renderOther() {
+  const fdLine = a => {
+    const f = a.fd;
+    if (!f || !(f.principal > 0) || !(f.rate > 0)) return '';
+    const matured = f.maturity && todayISO() >= f.maturity;
+    return ' · ' + esc(f.rate + '% ' + (f.kind === 'rd' ? 'RD of ' + money(f.principal, a.currency) + ' a month' : 'on ' + money(f.principal, a.currency))) +
+      (f.maturity ? esc((matured ? ', matured ' : ', matures ') + f.maturity) : '') +
+      (f.auto && f.start ? ' · <span style="color:var(--brass)">updates itself daily</span>' : '');
+  };
+  const loanLine = a => {
+    const l = a.loan;
+    if (!l) return '';
+    return ' · ' + esc((l.rate ? l.rate + '%, ' : '') + (l.emi ? 'EMI ' + money(l.emi, a.currency) : '')) +
+      (l.auto && l.emi && l.start ? ' · <span style="color:var(--brass)">falls with every EMI</span>' : '');
+  };
+  const gainLine = a => {
+    if (a.invested === null || !(a.invested > 0) || a.fd) return '';
+    const g = assetValue(a) - a.invested;
+    return ` <div class="sym-name ${g >= 0 ? 'up' : 'down'}">${esc((g >= 0 ? '+' : '−') + money(Math.abs(g), a.currency) + ' on ' + money(a.invested, a.currency) + ' put in')}</div>`;
+  };
   const rows = (pool, kind) => pool.map(a => `<tr>
       <td><div class="sym">${esc(a.name)}</div>
-          <div class="sym-name">${kind === 'debt' ? 'Owed' : esc(a.assetClass)}${a.note ? ' · ' + esc(a.note) : ''}</div></td>
-      <td class="num"${kind === 'debt' ? ' style="color:var(--loss)"' : ''}>${kind === 'debt' ? '−' : ''}${esc(money(a.value, a.currency))}</td>
+          <div class="sym-name">${esc(a.type || (kind === 'debt' ? 'Owed' : a.assetClass))}${kind === 'debt' ? loanLine(a) : fdLine(a)}${a.note ? ' · ' + esc(a.note) : ''}</div></td>
+      <td class="num"${kind === 'debt' ? ' style="color:var(--loss)"' : ''}>${kind === 'debt' ? '−' : ''}${esc(money(kind === 'debt' ? debtValue(a) : assetValue(a), a.currency))}${kind === 'debt' ? '' : gainLine(a)}</td>
       <td class="num" style="color:var(--ink-dim)">${esc(a.currency)}</td>
       <td><button class="ctl quiet" data-edit-asset="${a.id}" data-kind="${kind}">Edit</button></td>
     </tr>`).join('');
@@ -2163,6 +2528,8 @@ function openFresh() {
     ['Other assets',        state.manualAssets.length],
     ['Debts',               state.liabilities.length],
     ['Contributions',       state.contributions.length],
+    ['Income and expenses', (state.transactions || []).length],
+    ['Goals',               (state.goals || []).length],
     ['Months of history',   state.snapshots.length]
   ].filter(r => r[1] > 0);
 
@@ -2262,6 +2629,8 @@ function buildReport(from, to, label) {
     currency: cy,
     generated: new Date(),
     contributions, snaps, byMonth, monthKeys, totalIn, spanMonths,
+    txns: (state.transactions || []).filter(t => t.date >= from && t.date <= to)
+      .slice().sort((a, b) => a.date < b.date ? -1 : 1),
     monthsFunded: monthKeys.filter(k => byMonth[k] > 0).length,
     opening, closing,
     change: (opening && closing) ? closing.netWorth - opening.netWorth : null,
@@ -2350,6 +2719,20 @@ function reportTables(rep) {
     ])
   });
 
+  const inc = rep.txns.filter(t => t.type === 'income').reduce((a, t) => a + toDisplay(t.amount, t.currency), 0);
+  const out = rep.txns.filter(t => t.type === 'expense').reduce((a, t) => a + toDisplay(t.amount, t.currency), 0);
+  T.push({
+    name: 'Income and expenses',
+    note: 'Money in and out logged inside the period.',
+    cols: [{ t: 'Date' }, { t: 'Type' }, { t: 'Category' }, { t: 'Amount (' + cy + ')', n: true },
+           { t: 'As entered', n: true }, { t: 'Currency' }, { t: 'Note' }],
+    rows: rep.txns.map(t => [
+      t.date, t.type === 'income' ? 'Income' : 'Expense', t.category,
+      m((t.type === 'income' ? 1 : -1) * toDisplay(t.amount, t.currency)), m(t.amount), t.currency, t.note || ''
+    ]),
+    total: rep.txns.length ? ['Left over', '', 'income ' + m(inc) + ' less spending ' + m(out), m(inc - out), '', '', ''] : null
+  });
+
   T.push({
     name: 'History',
     note: 'Net worth as recorded on each day the app took a reading.',
@@ -2360,12 +2743,12 @@ function reportTables(rep) {
   T.push({
     name: 'Holdings',
     note: 'Positions as they stand today, not as they stood during the period.',
-    cols: [{ t: 'Symbol' }, { t: 'Name' }, { t: 'Class' }, { t: 'Quantity', n: true },
+    cols: [{ t: 'Symbol' }, { t: 'Name' }, { t: 'Class' }, { t: 'Account' }, { t: 'ISIN' }, { t: 'Quantity', n: true },
            { t: 'Avg cost', n: true }, { t: 'Price', n: true }, { t: 'Traded in' },
            { t: 'Value (' + cy + ')', n: true }, { t: 'Cost (' + cy + ')', n: true },
            { t: 'Gain (' + cy + ')', n: true }, { t: 'Gain %', n: true }],
     rows: rep.c.rows.map(r => [
-      r.holding.symbol, r.holding.name, r.holding.assetClass,
+      r.holding.symbol, r.holding.name, r.holding.assetClass, r.holding.account || '', r.holding.isin || '',
       m(r.holding.quantity), m(r.holding.avgCost),
       r.price && r.price.price ? m(r.price.price) : '',
       r.bookCcy, m(r.value), m(r.cost), m(r.gain), m(r.gainPct)
@@ -2391,9 +2774,9 @@ function reportTables(rep) {
     cols: [{ t: 'Kind' }, { t: 'Name' }, { t: 'Class' }, { t: 'Amount', n: true },
            { t: 'Currency' }, { t: 'In ' + cy, n: true }, { t: 'Note' }],
     rows: (state.manualAssets || []).map(a => [
-      'Asset', a.name, a.assetClass, m(a.value), a.currency, m(toDisplay(a.value, a.currency)), a.note || ''
+      'Asset', a.name, a.assetClass, m(assetValue(a)), a.currency, m(toDisplay(assetValue(a), a.currency)), a.note || ''
     ]).concat((state.liabilities || []).map(l => [
-      'Debt', l.name, l.assetClass, m(l.value), l.currency, m(toDisplay(l.value, l.currency)), l.note || ''
+      'Debt', l.name, l.assetClass, m(debtValue(l)), l.currency, m(toDisplay(debtValue(l), l.currency)), l.note || ''
     ]))
   });
 
@@ -2818,8 +3201,10 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#settingsBtn').addEventListener('click', openSettings);
   $('#addHoldingBtn').addEventListener('click', () => openHolding());
   $('#addMetalBtn').addEventListener('click', () => openMetal());
-  $('#addAssetBtn').addEventListener('click', () => openAsset(null, 'asset'));
-  $('#addDebtBtn').addEventListener('click', () => openAsset(null, 'debt'));
+  /* The type picker (features.js) leads to the right form for each kind of
+     asset or loan; without it, the plain forms still work. */
+  $('#addAssetBtn').addEventListener('click', () => typeof openPicker === 'function' ? openPicker('asset') : openAsset(null, 'asset'));
+  $('#addDebtBtn').addEventListener('click', () => typeof openPicker === 'function' ? openPicker('debt') : openAsset(null, 'debt'));
   $('#logBtn').addEventListener('click', () => openContribution());
   $('#exportBtn').addEventListener('click', exportLedger);
   $('#freshBtn').addEventListener('click', openFresh);
@@ -2836,7 +3221,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 /* a tiny surface for the empty-state buttons */
-window.__thodar = { openHolding, openContribution, openAsset, openMetal, openMetalRate, openSettings, openFresh, startFresh, openExport, buildReport, reportMarkdown, reportXlsx, reportPrintHtml, compute };
+window.__thodar = { openHolding, openContribution, openAsset, openMetal, openMetalRate, openSettings, openFresh, startFresh, openExport, buildReport, reportMarkdown, reportXlsx, reportPrintHtml, compute, assetValue, fdValueOn };
 
 
 /* ===========================================================================
@@ -3825,6 +4210,7 @@ const PeakDash = (() => {
     if (!view || !main) return;
     view.hidden = !open;
     main.hidden = open;
+    if (open && typeof hideExtraViews === 'function') hideExtraViews();
     if (btn) {
       btn.classList.toggle('on', open);
       btn.setAttribute('aria-pressed', String(open));
@@ -3852,7 +4238,10 @@ const PeakDash = (() => {
     if (open) open.addEventListener('click', () => show(true));
     const back = document.getElementById('dashBack');
     if (back) back.addEventListener('click', () => show(false));
-    window.addEventListener('popstate', () => show(location.hash === '#dashboard', true));
+    window.addEventListener('popstate', () => {
+      if (typeof extraViewFor === 'function' && extraViewFor(location.hash)) return;
+      show(location.hash === '#dashboard', true);
+    });
     if (location.hash === '#dashboard') show(true, true);
   });
 
